@@ -61,11 +61,11 @@ function Save-WinDivertFiles([string]$Directory, [string]$Cache) {
     $zip = Join-Path $Cache 'WinDivert-2.2.2-A.zip'
     $valid = (Test-Path -LiteralPath $zip) -and ((Get-Sha256 $zip) -eq $WinDivertZipHash)
     if (-not $valid) {
-        Write-Host 'WinDivert 2.2.2 indiriliyor...'
+        Write-Host (Get-Text 'wd.download')
         Save-Download $WinDivertUrl $zip
         if ((Get-Sha256 $zip) -ne $WinDivertZipHash) {
             Remove-Item -LiteralPath $zip -Force
-            throw 'WinDivert arşivinin SHA-256 özeti beklenen değerle eşleşmiyor. Dosya silindi, kurulum durduruldu.'
+            throw (Get-Text 'wd.badzip')
         }
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -73,18 +73,18 @@ function Save-WinDivertFiles([string]$Directory, [string]$Cache) {
     try {
         foreach ($name in $WinDivertFiles.Keys) {
             $entry = $archive.GetEntry($WinDivertEntries[$name])
-            if ($null -eq $entry) { throw "WinDivert arşivinde $name bulunamadı." }
+            if ($null -eq $entry) { throw (Get-Text 'wd.noentry' @($name)) }
             $target = Join-Path $Directory $name
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
             if ((Get-Sha256 $target) -ne $WinDivertFiles[$name]) {
                 Remove-Item -LiteralPath $target -Force
-                throw "$name dosyasının SHA-256 özeti beklenen değerle eşleşmiyor."
+                throw (Get-Text 'wd.badhash' @($name))
             }
         }
     }
     finally {
         $archive.Dispose()
     }
-    Write-Host 'WinDivert dosyaları doğrulandı.'
+    Write-Host (Get-Text 'wd.ok')
 }

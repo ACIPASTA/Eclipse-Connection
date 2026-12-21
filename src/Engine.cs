@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -27,6 +28,9 @@ namespace EclipseConnection
     {
         const int BufferSize = 65575;
         const int MaxSegment = 1200;
+        const int FlowTimeout = 6;
+        const string HealthFilter = "inbound and !loopback and tcp and ((tcp.Syn and tcp.Ack) or tcp.Rst or (tcp.PayloadLength > 5 and tcp.Payload[0] == 22 and tcp.Payload[5] == 2))";
+        const string HopFilter = "inbound and !loopback and tcp.Syn and tcp.Ack";
 
         sealed class PendingDns
         {
@@ -44,6 +48,13 @@ namespace EclipseConnection
         readonly bool voiceGuard;
         readonly bool everywhere;
         readonly bool testMode;
+        readonly bool watchHealth;
+        readonly bool shareSelf;
+        readonly HashSet<string> selfTargets = new HashSet<string>(StringComparer.Ordinal);
+        readonly Dictionary<string, long> flows = new Dictionary<string, long>(StringComparer.Ordinal);
+        int failStreak;
+        long succeeded;
+        long failed;
         readonly DohClient doh;
         readonly DnsCache cache = new DnsCache();
         readonly Owners owners = new Owners();
@@ -80,6 +91,8 @@ namespace EclipseConnection
                 blockQuic = cfg.BlockQuic;
                 voiceGuard = cfg.VoiceGuard;
                 everywhere = cfg.Everywhere;
+                watchHealth = true;
+                shareSelf = cfg.LanShare;
             }
             doh = new DohClient(cfg.Dns);
             fakeHello = Tls.BuildFakeClientHello("www.google.com");
@@ -106,6 +119,122 @@ namespace EclipseConnection
             test = s;
         }
 
+        public int FailStreak
+        {
+            get
+            {
+                lock (flows)
+                {
+                    Sweep(Stopwatch.GetTimestamp(), false);
+                    return failStreak;
+                }
+            }
+        }
+
+        public void ResetHealth()
+        {
+            lock (flows)
+            {
+                flows.Clear();
+                failStreak = 0;
+            }
+        }
+
+        public long Succeeded
+        {
+            get { return Interlocked.Read(ref succeeded); }
+        }
+
+        public long Failed
+        {
+            get { return Interlocked.Read(ref failed); }
+        }
+
+        public void AllowSelf(IPAddress ip)
+        {
+            if (ip == null) return;
+            byte[] a = ip.GetAddressBytes();
+            string key = Bin.Hex(a, 0, a.Length);
+            lock (selfTargets)
+            {
+                if (selfTargets.Count > 4096) selfTargets.Clear();
+                selfTargets.Add(key);
+            }
+        }
+
+        bool SelfAllowed(byte[] b, Pkt p)
+        {
+            string key = Bin.Hex(b, p.DstAddr, p.AddrLen);
+            lock (selfTargets)
+            {
+                return selfTargets.Contains(key);
+            }
+        }
+
+        public int HopTtl(IPAddress ip)
+        {
+            if (ip == null) return -1;
+            byte[] a = ip.GetAddressBytes();
+            return LookupHop(Bin.Hex(a, 0, a.Length));
+        }
+
+        void Track(byte[] b, Pkt p)
+        {
+            if (!watchHealth) return;
+            string key = Bin.Hex(b, p.DstAddr, p.AddrLen) + ":" + p.DstPort(b) + ":" + p.SrcPort(b);
+            long now = Stopwatch.GetTimestamp();
+            lock (flows)
+            {
+                if (flows.Count >= 512) Sweep(now, true);
+                if (!flows.ContainsKey(key)) flows[key] = now;
+            }
+        }
+
+        void Sweep(long now, bool force)
+        {
+            if (flows.Count == 0) return;
+            long limit = now - Stopwatch.Frequency * FlowTimeout;
+            List<string> dead = null;
+            foreach (KeyValuePair<string, long> kv in flows)
+            {
+                if (kv.Value > limit) continue;
+                if (dead == null) dead = new List<string>();
+                dead.Add(kv.Key);
+            }
+            if (dead != null)
+            {
+                foreach (string k in dead)
+                {
+                    flows.Remove(k);
+                    failStreak++;
+                    Interlocked.Increment(ref failed);
+                }
+            }
+            if (force && flows.Count >= 512) flows.Clear();
+        }
+
+        void Outcome(byte[] b, Pkt p, int flags)
+        {
+            bool reset = (flags & 0x04) != 0;
+            bool hello = !reset && p.DataLen > 5 && b[p.Data] == 22 && b[p.Data + 5] == 2;
+            if (!reset && !hello) return;
+            string key = Bin.Hex(b, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(b) + ":" + p.DstPort(b);
+            lock (flows)
+            {
+                if (!flows.Remove(key)) return;
+                if (hello)
+                {
+                    failStreak = 0;
+                    Interlocked.Increment(ref succeeded);
+                }
+                else
+                {
+                    failStreak++;
+                    Interlocked.Increment(ref failed);
+                }
+            }
+        }
+
         public void Start()
         {
             lock (life)
@@ -116,16 +245,16 @@ namespace EclipseConnection
                 main = Open(BuildFilter(), 0, 0);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueLength, 8192);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueTime, 2000);
-                if (testMode || strategy.UsesAutoTtl)
+                if (testMode || strategy.UsesAutoTtl || watchHealth)
                 {
                     try
                     {
-                        sniff = Open("inbound and !loopback and tcp.Syn and tcp.Ack", 0, Divert.FlagSniff | Divert.FlagRecvOnly);
+                        sniff = Open(watchHealth ? HealthFilter : HopFilter, 0, Divert.FlagSniff | Divert.FlagRecvOnly);
                     }
                     catch (EngineException ex)
                     {
                         sniff = IntPtr.Zero;
-                        Log.Write("TTL ölçümü başlatılamadı: " + ex.Message);
+                        Log.Write(Lang.F("log.sniff", ex.Message));
                     }
                 }
                 running = true;
@@ -177,11 +306,11 @@ namespace EclipseConnection
             string sys = Path.Combine(dir, Environment.Is64BitOperatingSystem ? "WinDivert64.sys" : "WinDivert32.sys");
             if (!File.Exists(dll) || !File.Exists(sys))
             {
-                throw new EngineException("WinDivert dosyaları bulunamadı. Kur.bat ile kurulumu yeniden çalıştırın.");
+                throw new EngineException(Lang.T("err.files"));
             }
             if (Win32.LoadLibrary(dll) == IntPtr.Zero)
             {
-                throw new EngineException("WinDivert.dll yüklenemedi (hata " + Marshal.GetLastWin32Error() + ").");
+                throw new EngineException(Lang.F("err.dll", Marshal.GetLastWin32Error()));
             }
         }
 
@@ -193,7 +322,7 @@ namespace EclipseConnection
                 int err = Marshal.GetLastWin32Error();
                 if (err == 654 && Conflicts.Running().Length == 0 && Shell.Run("sc.exe", "stop WinDivert") == 0)
                 {
-                    Log.Write("Eski WinDivert sürücüsü durduruldu, yeniden deneniyor.");
+                    Log.Write(Lang.T("log.olddriver"));
                     Thread.Sleep(500);
                     h = Divert.WinDivertOpen(filter, 0, priority, flags);
                     if (h != IntPtr.Zero && h != new IntPtr(-1)) return h;
@@ -208,23 +337,23 @@ namespace EclipseConnection
         {
             switch (err)
             {
-                case 2: return "WinDivert sürücü dosyası bulunamadı. Kurulumu yeniden çalıştırın.";
-                case 5: return "Yönetici izni gerekiyor. Eclipse Connection'ı yönetici olarak başlatın.";
+                case 2: return Lang.T("err.2");
+                case 5: return Lang.T("err.5");
                 case 87:
                     IntPtr text;
                     uint pos;
                     if (!Divert.WinDivertHelperCompileFilter(filter, 0, IntPtr.Zero, 0, out text, out pos) && text != IntPtr.Zero)
                     {
-                        return "Filtre hatası: " + Marshal.PtrToStringAnsi(text) + " (konum " + pos + ")";
+                        return Lang.F("err.filter", Marshal.PtrToStringAnsi(text), pos);
                     }
-                    return "WinDivert geçersiz parametre bildirdi (87).";
-                case 577: return "Sürücü imzası doğrulanamadı (577). Antivirüs veya sistem ilkesi WinDivert'i engelliyor olabilir.";
-                case 654: return "Eski sürüm bir WinDivert sürücüsü yüklü ve durdurulamadı (654). GoodbyeDPI/zapret gibi araçları kapatıp bilgisayarı yeniden başlatın.";
-                case 1060: return "WinDivert sürücü hizmeti bulunamadı (1060). Kurulumu yeniden çalıştırın.";
-                case 1072: return "WinDivert sürücü hizmeti silinmek üzere işaretli (1072). Bilgisayarı yeniden başlatın.";
-                case 1275: return "Sürücü Windows veya güvenlik yazılımı tarafından engellendi (1275).";
-                case 1753: return "Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor (1753).";
-                default: return "WinDivert başlatılamadı (hata " + err + ").";
+                    return Lang.T("err.87");
+                case 577: return Lang.T("err.577");
+                case 654: return Lang.T("err.654");
+                case 1060: return Lang.T("err.1060");
+                case 1072: return Lang.T("err.1072");
+                case 1275: return Lang.T("err.1275");
+                case 1753: return Lang.T("err.1753");
+                default: return Lang.F("err.divert", err);
             }
         }
 
@@ -274,7 +403,7 @@ namespace EclipseConnection
                 }
                 catch (Exception ex)
                 {
-                    Warn("Paket işlenemedi: " + ex.Message);
+                    Warn(Lang.F("log.packet", ex.Message));
                     try
                     {
                         Send(buf, n, ref addr);
@@ -302,13 +431,18 @@ namespace EclipseConnection
                 }
                 Pkt p;
                 if (!Pkt.Parse(buf, (int)len, out p) || p.Proto != 6) continue;
-                string key = Bin.Hex(buf, p.SrcAddr, p.AddrLen);
-                int ttl = buf[p.TtlOffset];
-                lock (hops)
+                int flags = buf[p.L4 + 13];
+                if ((flags & 0x12) == 0x12)
                 {
-                    if (hops.Count > 4096) hops.Clear();
-                    hops[key] = ttl;
+                    string key = Bin.Hex(buf, p.SrcAddr, p.AddrLen);
+                    int ttl = buf[p.TtlOffset];
+                    lock (hops)
+                    {
+                        if (hops.Count > 4096) hops.Clear();
+                        hops[key] = ttl;
+                    }
                 }
+                if (watchHealth) Outcome(buf, p, flags);
             }
         }
 
@@ -370,6 +504,10 @@ namespace EclipseConnection
             {
                 s = strategy;
             }
+            else if (shareSelf && pid == selfPid && SelfAllowed(b, p))
+            {
+                s = strategy;
+            }
             int hostOffset;
             int hostLength;
             bool hasSni = Tls.FindSni(b, p.Data, p.DataLen, out hostOffset, out hostLength);
@@ -382,6 +520,7 @@ namespace EclipseConnection
                 Send(b, p.Total, ref a);
                 return;
             }
+            if (t == null) Track(b, p);
             Shape(b, p, a, s, hasSni ? hostOffset : -1, hostLength);
             Interlocked.Increment(ref Stats.Shaped);
         }
@@ -607,7 +746,7 @@ namespace EclipseConnection
             }
             if (response != null && (response.Length < 12 || (response[2] & 0x80) == 0 || response.Length > 1400)) response = null;
             if (response != null) cache.Put(key, response, DnsMsg.MinTtl(response));
-            else Warn("Güvenli DNS sunucusuna ulaşılamadı, normal DNS kullanılıyor.");
+            else Warn(Lang.T("log.dohfail"));
             List<PendingDns> list;
             lock (pending)
             {

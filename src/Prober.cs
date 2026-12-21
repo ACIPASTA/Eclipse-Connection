@@ -83,7 +83,7 @@ namespace EclipseConnection
             return -1;
         }
 
-        static int ProbeAll(IPAddress[] ips, int timeout)
+        internal static int ProbeAll(IPAddress[] ips, int timeout)
         {
             int[] results = new int[ips.Length];
             Thread[] workers = new Thread[ips.Length];
@@ -104,7 +104,23 @@ namespace EclipseConnection
             return (int)(sum / results.Length);
         }
 
+        public static IPAddress[] ResolveAll(DohClient doh)
+        {
+            IPAddress[] ips = new IPAddress[Hosts.Length];
+            for (int i = 0; i < Hosts.Length; i++)
+            {
+                ips[i] = Resolve(doh, Hosts[i]);
+                if (ips[i] == null) return null;
+            }
+            return ips;
+        }
+
         public static ProbeReport Run(AppConfig cfg, Action<string> progress)
+        {
+            return Run(cfg, progress, null);
+        }
+
+        public static ProbeReport Run(AppConfig cfg, Action<string> progress, Func<bool> cancelled)
         {
             ProbeReport report = new ProbeReport();
             Isp isp = Isp.Find(cfg.Isp);
@@ -112,19 +128,15 @@ namespace EclipseConnection
             DohClient doh = new DohClient(cfg.Dns);
             try
             {
-                progress("Discord adresleri güvenli DNS ile çözülüyor…");
-                IPAddress[] ips = new IPAddress[Hosts.Length];
-                for (int i = 0; i < Hosts.Length; i++)
+                progress(Lang.T("probe.resolving"));
+                IPAddress[] ips = ResolveAll(doh);
+                if (ips == null)
                 {
-                    ips[i] = Resolve(doh, Hosts[i]);
-                    if (ips[i] == null)
-                    {
-                        report.Error = "Discord adresleri çözülemedi. İnternet bağlantınızı veya DNS sağlayıcısını kontrol edin.";
-                        return report;
-                    }
+                    report.Error = Lang.T("probe.noresolve");
+                    return report;
                 }
                 report.Resolved = true;
-                progress("Doğrudan bağlantı deneniyor…");
+                progress(Lang.T("probe.direct"));
                 report.Baseline = ProbeAll(ips, 3500) >= 0;
                 Engine engine = new Engine(cfg, true);
                 engine.Start();
@@ -132,7 +144,12 @@ namespace EclipseConnection
                 {
                     foreach (Strategy s in order)
                     {
-                        progress(s.Name + " deneniyor…");
+                        if (cancelled != null && cancelled())
+                        {
+                            report.Error = Lang.T("probe.cancelled");
+                            break;
+                        }
+                        progress(Lang.F("probe.trying", s.Name));
                         engine.SetTest(s);
                         Thread.Sleep(60);
                         int ms = ProbeAll(ips, 4000);
@@ -141,7 +158,7 @@ namespace EclipseConnection
                         r.Ok = ms >= 0;
                         r.Ms = Math.Max(0, ms);
                         report.Records.Add(r);
-                        Log.Write("Test: " + s.Name + " → " + (r.Ok ? "başarılı (" + r.Ms + " ms)" : "başarısız"));
+                        Log.Write(Lang.F(r.Ok ? "log.testok" : "log.testfail", s.Name, r.Ms));
                     }
                 }
                 finally
@@ -165,7 +182,7 @@ namespace EclipseConnection
             }
             catch (Exception ex)
             {
-                report.Error = "Test tamamlanamadı: " + ex.Message;
+                report.Error = Lang.F("probe.failed", ex.Message);
             }
             finally
             {

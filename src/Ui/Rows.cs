@@ -17,7 +17,7 @@ namespace EclipseConnection
         {
             e.Graphics.Clear(BackColor);
             Rectangle r = new Rectangle(Theme.S(4), Theme.S(12), Width - Theme.S(8), Height - Theme.S(12));
-            Theme.DrawText(e.Graphics, Text.ToUpper(new System.Globalization.CultureInfo("tr-TR")), Theme.Font(8f, true), r, Theme.Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            Theme.DrawText(e.Graphics, Text.ToUpper(Lang.Culture), Theme.Font(8f, true), r, Theme.Faint, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
 
@@ -25,7 +25,16 @@ namespace EclipseConnection
     {
         public readonly string Title;
         public string Description;
+        public Color DescriptionColor = Theme.Muted;
         public readonly Control Accessory;
+
+        public void Describe(string text, Color color)
+        {
+            if (Description == text && DescriptionColor == color) return;
+            Description = text;
+            DescriptionColor = color;
+            Invalidate();
+        }
 
         public SettingRow(string title, string description, Control accessory)
         {
@@ -60,7 +69,7 @@ namespace EclipseConnection
             else
             {
                 Theme.DrawText(g, Title, Theme.Font(9.75f, false), new Rectangle(left, Theme.S(11), right, Theme.S(20)), Theme.Text, flags);
-                Theme.DrawText(g, Description, Theme.Font(8.5f, false), new Rectangle(left, Theme.S(33), right, Theme.S(18)), Theme.Muted, flags);
+                Theme.DrawText(g, Description, Theme.Font(8.5f, false), new Rectangle(left, Theme.S(33), right, Theme.S(18)), DescriptionColor, flags);
             }
             using (Pen p = new Pen(Theme.Border))
             {
@@ -121,7 +130,7 @@ namespace EclipseConnection
             Color resultColor = Theme.Muted;
             if (Result != null)
             {
-                result = Result.Ok ? Result.Ms + " ms" : "Çalışmadı";
+                result = Result.Ok ? Result.Ms + " ms" : Lang.T("row.failed");
                 resultColor = Result.Ok ? Theme.Good : Theme.Bad;
             }
             Font resultFont = Theme.Font(8.5f, true);
@@ -135,8 +144,8 @@ namespace EclipseConnection
             Theme.DrawText(g, Item.Name, nameFont, new Rectangle(x, Theme.S(12), nameWidth, Theme.S(22)), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             int px = x + nameWidth + Theme.S(8);
             int py = Theme.S(14);
-            if (Best && px + Theme.S(50) < textRight) px += Pill(g, "EN İYİ", px, py, Theme.Good, Theme.GoodSoft) + Theme.S(6);
-            if (Recommended && px + Theme.S(70) < textRight) Pill(g, "ÖNERİLEN", px, py, Theme.Accent, Theme.AccentSoft);
+            if (Best && px + Theme.S(50) < textRight) px += Pill(g, Lang.T("badge.best"), px, py, Theme.Good, Theme.GoodSoft) + Theme.S(6);
+            if (Recommended && px + Theme.S(70) < textRight) Pill(g, Lang.T("badge.recommended"), px, py, Theme.Accent, Theme.AccentSoft);
             Theme.DrawText(g, Item.Summary, Theme.Font(8.5f, false), new Rectangle(x, Theme.S(36), textRight - x, Theme.S(18)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
         }
     }
@@ -205,8 +214,8 @@ namespace EclipseConnection
             int x = Theme.S(16);
             int right = (removeRect.IsEmpty ? Switch.Left : removeRect.Left) - Theme.S(10);
             Theme.DrawText(g, App.Name, Theme.Font(10f, true), new Rectangle(x, Theme.S(12), right - x, Theme.S(22)), App.Enabled ? Theme.Text : Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-            string detail = App.Processes.Count + " süreç";
-            if (App.Domains.Count > 0) detail += " · " + App.Domains.Count + " alan adı";
+            string detail = Lang.F("row.processes", App.Processes.Count);
+            if (App.Domains.Count > 0) detail += " · " + Lang.F("row.domains", App.Domains.Count);
             if (App.Processes.Count > 0) detail += " · " + App.Processes[0];
             Theme.DrawText(g, detail, Theme.Font(8.5f, false), new Rectangle(x, Theme.S(36), right - x, Theme.S(18)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             if (!removeRect.IsEmpty)

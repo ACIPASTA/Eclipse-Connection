@@ -1,10 +1,11 @@
 ﻿$ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $root = Split-Path -Parent $here
+. (Join-Path $here 'lang.ps1')
 . (Join-Path $here 'windivert.ps1')
 
 $AppName = 'Eclipse Connection'
-$Version = '1.0.0'
+$Version = '1.1.0'
 $ServiceName = 'EclipseConnection'
 $UninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EclipseConnection'
 $MinimumNetRelease = 461808
@@ -34,23 +35,23 @@ function Get-NetRelease {
 
 function Install-NetFramework([string]$WorkDir) {
     $file = Join-Path $WorkDir 'ndp48-x86-x64-allos-enu.exe'
-    Write-Host '.NET Framework 4.8 indiriliyor (yaklaşık 116 MB)...'
+    Write-Host (Get-Text 'net.download')
     Save-Download 'https://go.microsoft.com/fwlink/?linkid=2088631' $file
     $signature = Get-AuthenticodeSignature -FilePath $file
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
         Remove-Item -LiteralPath $file -Force
-        throw '.NET Framework kurulum dosyasının Microsoft imzası doğrulanamadı.'
+        throw (Get-Text 'net.badsig')
     }
-    Write-Host '.NET Framework 4.8 kuruluyor, birkaç dakika sürebilir...'
+    Write-Host (Get-Text 'net.installing')
     $process = Start-Process -FilePath $file -ArgumentList '/q', '/norestart' -Wait -PassThru
     Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     if ($process.ExitCode -eq 3010 -or $process.ExitCode -eq 1641) { return $true }
-    if ($process.ExitCode -ne 0) { throw ".NET Framework kurulumu başarısız oldu (çıkış kodu $($process.ExitCode))." }
+    if ($process.ExitCode -ne 0) { throw (Get-Text 'net.failed' @($process.ExitCode)) }
     return $false
 }
 
 function Copy-Payload([string]$From, [string]$To) {
-    if (-not (Test-Path -LiteralPath $From)) { throw "Kurulum dosyası eksik: $From" }
+    if (-not (Test-Path -LiteralPath $From)) { throw (Get-Text 'payload.missing' @($From)) }
     if ((Test-Path -LiteralPath $To) -and ((Get-Sha256 $From) -eq (Get-Sha256 $To))) { return }
     if ($To -like '*.sys' -and (Test-Path -LiteralPath $To)) {
         $image = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDivert' -Name 'ImagePath' -ErrorAction SilentlyContinue).ImagePath
@@ -66,7 +67,7 @@ function New-Shortcut([string]$Path, [string]$Target, [string]$Directory) {
         $link.TargetPath = $Target
         $link.WorkingDirectory = $Directory
         $link.IconLocation = "$Target,0"
-        $link.Description = 'Discord ve seçtiğin programlar için DPI tünelleme'
+        $link.Description = Get-Text 'shortcut.desc'
         $link.Save()
     }
     finally {
@@ -81,53 +82,53 @@ if (-not (Test-Admin)) {
 }
 
 try {
-    $Host.UI.RawUI.WindowTitle = "$AppName Kurulumu"
+    $Host.UI.RawUI.WindowTitle = Get-Text 'title' @($AppName)
 }
 catch {
 }
 
 try {
-    Write-Host "$AppName $Version kurulumu" -ForegroundColor Cyan
+    Write-Host (Get-Text 'header' @($AppName, $Version)) -ForegroundColor Cyan
     $work = Join-Path $env:TEMP 'EclipseConnection-setup'
     New-Item -ItemType Directory -Force -Path $work | Out-Null
 
-    Write-Step 'Sistem denetleniyor'
+    Write-Step (Get-Text 'step.system')
     $arch = Get-Architecture
-    if ($arch -eq 'ARM64') { throw 'ARM64 işlemcili Windows desteklenmiyor: WinDivert sürücüsünün ARM64 sürümü yok.' }
-    if ($arch -ne 'AMD64' -and $arch -ne 'X86') { throw "Desteklenmeyen işlemci mimarisi: $arch" }
+    if ($arch -eq 'ARM64') { throw (Get-Text 'arch.arm64') }
+    if ($arch -ne 'AMD64' -and $arch -ne 'X86') { throw (Get-Text 'arch.bad' @($arch)) }
     $archDir = 'x86'
     $sysName = 'WinDivert32.sys'
     if ($arch -eq 'AMD64') {
         $archDir = 'x64'
         $sysName = 'WinDivert64.sys'
     }
-    Write-Host "Mimari: $arch"
+    Write-Host (Get-Text 'arch' @($arch))
 
-    Write-Step '.NET Framework denetleniyor'
+    Write-Step (Get-Text 'step.net')
     $restartNeeded = $false
     if ((Get-NetRelease) -lt $MinimumNetRelease) {
         $restartNeeded = Install-NetFramework $work
-        if ((Get-NetRelease) -lt $MinimumNetRelease) { throw '.NET Framework 4.8 kurulamadı. Windows Update üzerinden kurup tekrar deneyin.' }
+        if ((Get-NetRelease) -lt $MinimumNetRelease) { throw (Get-Text 'net.missing') }
     }
-    Write-Host '.NET Framework hazır.'
+    Write-Host (Get-Text 'net.ready')
 
-    Write-Step 'Uygulama dosyaları hazırlanıyor'
+    Write-Step (Get-Text 'step.files')
     $payload = Join-Path $root 'bin'
     if (-not (Test-Path -LiteralPath (Join-Path $payload 'EclipseConnection.exe'))) {
-        Write-Host 'Hazır derleme bulunamadı, kaynak koddan derleniyor...'
+        Write-Host (Get-Text 'build.source')
         & (Join-Path $here 'build.ps1')
         $payload = Join-Path $root 'build'
     }
     Save-WinDivertFiles -Directory $payload -Cache $work
 
-    Write-Step 'Çalışan kopyalar durduruluyor'
+    Write-Step (Get-Text 'step.stop')
     $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     $hadService = $null -ne $service
     if ($hadService -and $service.Status -ne 'Stopped') { Stop-Service -Name $ServiceName -Force }
     Get-Process -Name 'EclipseConnection' -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Milliseconds 800
 
-    Write-Step 'Dosyalar kopyalanıyor'
+    Write-Step (Get-Text 'step.copy')
     $programFiles = $env:ProgramW6432
     if (-not $programFiles) { $programFiles = $env:ProgramFiles }
     $target = Join-Path $programFiles $AppName
@@ -138,9 +139,9 @@ try {
     Copy-Payload (Join-Path $payload "$archDir\$sysName") (Join-Path $target $sysName)
     Copy-Payload (Join-Path $payload 'WinDivert-LICENSE.txt') (Join-Path $target 'WinDivert-LICENSE.txt')
     Copy-Payload (Join-Path $root 'LICENSE') (Join-Path $target 'LICENSE.txt')
-    Write-Host "Konum: $target"
+    Write-Host (Get-Text 'location' @($target))
 
-    Write-Step 'Kısayollar ve kaldırma kaydı oluşturuluyor'
+    Write-Step (Get-Text 'step.shortcuts')
     New-Shortcut (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) "$AppName.lnk") $exe $target
     New-Shortcut (Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "$AppName.lnk") $exe $target
     $size = [int][Math]::Ceiling(((Get-ChildItem -LiteralPath $target -File | Measure-Object -Property Length -Sum).Sum) / 1KB)
@@ -157,14 +158,14 @@ try {
     New-ItemProperty -Path $UninstallKey -Name 'EstimatedSize' -Value $size -PropertyType DWord -Force | Out-Null
 
     if ($hadService) {
-        Write-Step 'Windows servisi yeniden başlatılıyor'
+        Write-Step (Get-Text 'step.service')
         Start-Service -Name $ServiceName
     }
 
     Write-Host ''
-    Write-Host 'Kurulum tamamlandı.' -ForegroundColor Green
+    Write-Host (Get-Text 'done') -ForegroundColor Green
     if ($restartNeeded) {
-        Write-Host '.NET Framework güncellemesinin tamamlanması için bilgisayarı yeniden başlatın, ardından Eclipse Connection kısayolunu kullanın.' -ForegroundColor Yellow
+        Write-Host (Get-Text 'restart') -ForegroundColor Yellow
         exit 2
     }
     Start-Process -FilePath $exe -WorkingDirectory $target
@@ -172,6 +173,6 @@ try {
 }
 catch {
     Write-Host ''
-    Write-Host ('Kurulum tamamlanamadı: ' + $_.Exception.Message) -ForegroundColor Red
+    Write-Host (Get-Text 'failed' @($_.Exception.Message)) -ForegroundColor Red
     exit 1
 }

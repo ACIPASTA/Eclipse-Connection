@@ -29,7 +29,7 @@ namespace EclipseConnection
 
         public static string Message(string running)
         {
-            return running + " çalışıyor. İki DPI aracı aynı anda çakışır; önce onu kapatın.";
+            return Lang.F("err.conflict", running);
         }
     }
 
@@ -95,7 +95,7 @@ namespace EclipseConnection
             StringBuilder x = new StringBuilder();
             x.Append("<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n");
             x.Append("<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">");
-            x.Append("<RegistrationInfo><Description>Eclipse Connection paneli oturum açılışında tepside başlatır.</Description></RegistrationInfo>");
+            x.Append("<RegistrationInfo><Description>").Append(SecurityElement.Escape(Lang.T("task.description"))).Append("</Description></RegistrationInfo>");
             x.Append("<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>").Append(sid).Append("</UserId><Delay>PT3S</Delay></LogonTrigger></Triggers>");
             x.Append("<Principals><Principal id=\"Author\"><UserId>").Append(sid).Append("</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>");
             x.Append("<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>");
@@ -111,7 +111,7 @@ namespace EclipseConnection
                 File.WriteAllText(tmp, x.ToString(), Encoding.Unicode);
                 string output;
                 int rc = Shell.Run("schtasks.exe", "/Create /TN \"" + TaskName + "\" /XML \"" + tmp + "\" /F", out output);
-                if (rc != 0) throw new InvalidOperationException("Başlangıç görevi oluşturulamadı: " + output);
+                if (rc != 0) throw new InvalidOperationException(Lang.F("err.task", output));
             }
             finally
             {
@@ -173,8 +173,8 @@ namespace EclipseConnection
             string output;
             string bin = "\\\"" + Paths.Exe + "\\\" --service";
             int rc = Shell.Run("sc.exe", "create " + Name + " binPath= \"" + bin + "\" start= auto depend= BFE DisplayName= \"Eclipse Connection\"", out output);
-            if (rc != 0) throw new InvalidOperationException("Servis oluşturulamadı: " + output);
-            Shell.Run("sc.exe", "description " + Name + " \"Seçili uygulamalar için yerel DPI atlatma motoru\"");
+            if (rc != 0) throw new InvalidOperationException(Lang.F("err.service", output));
+            Shell.Run("sc.exe", "description " + Name + " \"" + Lang.T("svc.description").Replace("\"", "'") + "\"");
             Shell.Run("sc.exe", "failure " + Name + " reset= 86400 actions= restart/3000/restart/5000/restart/15000");
             Start();
         }
@@ -237,7 +237,7 @@ namespace EclipseConnection
             if (!quiet)
             {
                 System.Windows.Forms.DialogResult answer = System.Windows.Forms.MessageBox.Show(
-                    "Eclipse Connection bilgisayardan kaldırılsın mı?\n\nServis, başlangıç görevi, kısayollar ve ayarlar silinecek.",
+                    Lang.T("uninst.ask"),
                     "Eclipse Connection", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
                 if (answer != System.Windows.Forms.DialogResult.Yes) return 1;
             }
@@ -262,6 +262,7 @@ namespace EclipseConnection
                 }
             }
             Autostart.Disable();
+            Firewall.Remove();
             if (OwnDriver() && Conflicts.Running().Length == 0 && Shell.Run("sc.exe", "stop WinDivert") == 0) Shell.Run("sc.exe", "delete WinDivert");
             string[] links =
             {
@@ -313,7 +314,7 @@ namespace EclipseConnection
             }
             if (!quiet)
             {
-                System.Windows.Forms.MessageBox.Show("Eclipse Connection kaldırıldı.", "Eclipse Connection",
+                System.Windows.Forms.MessageBox.Show(Lang.T("uninst.done"), "Eclipse Connection",
                     System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
             }
             return 0;

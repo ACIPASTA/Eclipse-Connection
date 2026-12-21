@@ -40,7 +40,7 @@ namespace EclipseConnection
             int pad = Theme.S(22);
             g.DrawImage(mark, pad, (Height - mark.Height) / 2, mark.Width, mark.Height);
             int tx = pad + mark.Width + Theme.S(12);
-            string label = state == 1 ? "Açık" : state == 2 ? "Bekleyin" : "Kapalı";
+            string label = Lang.T(state == 1 ? "head.on" : state == 2 ? "head.wait" : "head.off");
             Color fore = state == 1 ? Theme.Good : state == 2 ? Theme.Accent : Theme.Muted;
             Color back = state == 1 ? Theme.GoodSoft : state == 2 ? Theme.AccentSoft : Theme.Surface;
             Font pillFont = Theme.Font(8.5f, true);
@@ -50,7 +50,7 @@ namespace EclipseConnection
             RectangleF pill = new RectangleF(Width - pad - w - 0.5f, (Height - h) / 2f, w, h);
             int textRight = (int)pill.X - Theme.S(8);
             Theme.DrawText(g, "Eclipse Connection", Theme.Font(11.5f, true), new Rectangle(tx, Theme.S(14), textRight - tx, Theme.S(22)), Theme.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
-            Theme.DrawText(g, "Seçici DPI tünelleme", Theme.Font(8.5f, false), new Rectangle(tx, Theme.S(36), textRight - tx, Theme.S(18)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            Theme.DrawText(g, Lang.T("head.tagline"), Theme.Font(8.5f, false), new Rectangle(tx, Theme.S(36), textRight - tx, Theme.S(18)), Theme.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
             Theme.FillRound(g, back, pill, h / 2f);
             if (state == 0) Theme.DrawRound(g, Theme.Border, pill, h / 2f, 1f);
             using (SolidBrush b = new SolidBrush(fore))
@@ -66,13 +66,13 @@ namespace EclipseConnection
     {
         readonly Controller ctl;
         readonly HeaderBar header = new HeaderBar();
-        readonly NavBar nav = new NavBar("Bağlantı", "Yöntemler", "Programlar", "Ayarlar");
+        readonly NavBar nav = new NavBar(Lang.T("nav.home"), Lang.T("nav.methods"), Lang.T("nav.apps"), Lang.T("nav.settings"));
         readonly Panel content = new Panel();
         readonly PageBase[] pages;
         readonly Icon appIcon;
         readonly EventHandler changed;
 
-        public MainForm(Controller ctl)
+        public MainForm(Controller ctl, int page)
         {
             this.ctl = ctl;
             SuspendLayout();
@@ -109,6 +109,12 @@ namespace EclipseConnection
             changed = delegate { Sync(); };
             ctl.Changed += changed;
             Sync();
+            if (page > 0) ShowPage(page);
+        }
+
+        public int Page
+        {
+            get { return nav.Selected; }
         }
 
         public void ShowPage(int index)
@@ -127,7 +133,7 @@ namespace EclipseConnection
         void Sync()
         {
             if (IsDisposed) return;
-            header.State = ctl.Busy ? 2 : ctl.Status.Running ? 1 : 0;
+            header.State = ctl.Busy || ctl.Status.Healing ? 2 : ctl.Status.Running ? 1 : 0;
             foreach (PageBase p in pages) p.Sync();
         }
 

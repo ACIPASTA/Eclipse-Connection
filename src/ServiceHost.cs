@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.ServiceProcess;
 using System.Text;
@@ -14,43 +15,63 @@ namespace EclipseConnection
         public long Shaped;
         public long Dns;
         public long Quic;
+        public long Ok;
+        public long Failed;
+        public bool Healing;
+        public string Event = "";
+        public long EventId;
+        public string Network = "";
+        public bool Lan;
+        public string LanIp = "";
+        public long LanQueries;
+        public long LanConnections;
+        public string LanError = "";
         public string Error = "";
-
-        public static StatusSnapshot From(Engine engine, string error)
-        {
-            StatusSnapshot s = new StatusSnapshot();
-            if (engine != null && engine.Running)
-            {
-                s.Running = true;
-                s.Strategy = engine.Active.Id;
-                s.Seen = Interlocked.Read(ref engine.Stats.Seen);
-                s.Shaped = Interlocked.Read(ref engine.Stats.Shaped);
-                s.Dns = Interlocked.Read(ref engine.Stats.Dns);
-                s.Quic = Interlocked.Read(ref engine.Stats.Quic);
-            }
-            s.Error = error ?? "";
-            return s;
-        }
 
         public bool SameAs(StatusSnapshot o)
         {
-            return o != null && o.Running == Running && o.Strategy == Strategy && o.Seen == Seen && o.Shaped == Shaped
-                && o.Dns == Dns && o.Quic == Quic && o.Error == Error;
+            return o != null && o.Serialize() == Serialize();
+        }
+
+        static string Clean(string v)
+        {
+            return (v ?? "").Replace('\n', ' ').Replace('\r', ' ');
+        }
+
+        static string N(long v)
+        {
+            return v.ToString(CultureInfo.InvariantCulture);
+        }
+
+        public string Serialize()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("running=").Append(Running ? 1 : 0).Append('\n');
+            sb.Append("strategy=").Append(Clean(Strategy)).Append('\n');
+            sb.Append("seen=").Append(N(Seen)).Append('\n');
+            sb.Append("shaped=").Append(N(Shaped)).Append('\n');
+            sb.Append("dns=").Append(N(Dns)).Append('\n');
+            sb.Append("quic=").Append(N(Quic)).Append('\n');
+            sb.Append("ok=").Append(N(Ok)).Append('\n');
+            sb.Append("failed=").Append(N(Failed)).Append('\n');
+            sb.Append("healing=").Append(Healing ? 1 : 0).Append('\n');
+            sb.Append("event=").Append(Clean(Event)).Append('\n');
+            sb.Append("eventid=").Append(N(EventId)).Append('\n');
+            sb.Append("network=").Append(Clean(Network)).Append('\n');
+            sb.Append("lan=").Append(Lan ? 1 : 0).Append('\n');
+            sb.Append("lanip=").Append(Clean(LanIp)).Append('\n');
+            sb.Append("lanqueries=").Append(N(LanQueries)).Append('\n');
+            sb.Append("lanconnections=").Append(N(LanConnections)).Append('\n');
+            sb.Append("lanerror=").Append(Clean(LanError)).Append('\n');
+            sb.Append("error=").Append(Clean(Error)).Append('\n');
+            return sb.ToString();
         }
 
         public void Save()
         {
-            StringBuilder sb = new StringBuilder();
-            sb.Append("running=").Append(Running ? 1 : 0).Append('\n');
-            sb.Append("strategy=").Append(Strategy).Append('\n');
-            sb.Append("seen=").Append(Seen.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("shaped=").Append(Shaped.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("dns=").Append(Dns.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("quic=").Append(Quic.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            sb.Append("error=").Append(Error.Replace('\n', ' ').Replace('\r', ' ')).Append('\n');
             try
             {
-                Paths.WriteAtomic(Paths.Status, sb.ToString());
+                Paths.WriteAtomic(Paths.Status, Serialize());
             }
             catch (Exception)
             {
@@ -59,43 +80,55 @@ namespace EclipseConnection
 
         public static DateTime Stamp()
         {
-            try
+            return Paths.Stamp(Paths.Status);
+        }
+
+        public static StatusSnapshot Parse(IEnumerable<string> lines)
+        {
+            StatusSnapshot s = new StatusSnapshot();
+            foreach (string raw in lines)
             {
-                return System.IO.File.GetLastWriteTimeUtc(Paths.Status);
+                int eq = raw.IndexOf('=');
+                if (eq <= 0) continue;
+                string k = raw.Substring(0, eq);
+                string v = raw.Substring(eq + 1);
+                long n;
+                long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n);
+                switch (k)
+                {
+                    case "running": s.Running = v == "1"; break;
+                    case "strategy": s.Strategy = v; break;
+                    case "seen": s.Seen = n; break;
+                    case "shaped": s.Shaped = n; break;
+                    case "dns": s.Dns = n; break;
+                    case "quic": s.Quic = n; break;
+                    case "ok": s.Ok = n; break;
+                    case "failed": s.Failed = n; break;
+                    case "healing": s.Healing = v == "1"; break;
+                    case "event": s.Event = v; break;
+                    case "eventid": s.EventId = n; break;
+                    case "network": s.Network = v; break;
+                    case "lan": s.Lan = v == "1"; break;
+                    case "lanip": s.LanIp = v; break;
+                    case "lanqueries": s.LanQueries = n; break;
+                    case "lanconnections": s.LanConnections = n; break;
+                    case "lanerror": s.LanError = v; break;
+                    case "error": s.Error = v; break;
+                }
             }
-            catch (Exception)
-            {
-                return DateTime.MinValue;
-            }
+            return s;
         }
 
         public static StatusSnapshot Load()
         {
-            StatusSnapshot s = new StatusSnapshot();
             try
             {
-                if (!System.IO.File.Exists(Paths.Status)) return s;
-                foreach (string raw in System.IO.File.ReadAllLines(Paths.Status, Encoding.UTF8))
-                {
-                    int eq = raw.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = raw.Substring(0, eq);
-                    string v = raw.Substring(eq + 1);
-                    long n;
-                    long.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n);
-                    if (k == "running") s.Running = v == "1";
-                    else if (k == "strategy") s.Strategy = v;
-                    else if (k == "seen") s.Seen = n;
-                    else if (k == "shaped") s.Shaped = n;
-                    else if (k == "dns") s.Dns = n;
-                    else if (k == "quic") s.Quic = n;
-                    else if (k == "error") s.Error = v;
-                }
+                if (System.IO.File.Exists(Paths.Status)) return Parse(System.IO.File.ReadAllLines(Paths.Status, Encoding.UTF8));
             }
             catch (Exception)
             {
             }
-            return s;
+            return new StatusSnapshot();
         }
     }
 
@@ -103,10 +136,11 @@ namespace EclipseConnection
     {
         public const int CommandReload = 128;
         public const int CommandStatus = 129;
+        public const int CommandLanguage = 130;
 
         readonly object gate = new object();
-        Engine engine;
-        string error;
+        readonly EngineHost host = new EngineHost();
+        volatile string error;
         Timer retry;
         int attempts;
         volatile bool active;
@@ -121,42 +155,51 @@ namespace EclipseConnection
 
         protected override void OnStart(string[] args)
         {
-            Log.Write("Servis başlatılıyor.");
+            ApplyLanguage();
+            Log.Write(Lang.T("log.svcstart"));
             active = true;
             ThreadPool.QueueUserWorkItem(delegate { Launch(); });
+        }
+
+        static void ApplyLanguage()
+        {
+            try
+            {
+                Lang.Apply(AppConfig.Load().Language);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         void Launch()
         {
             lock (gate)
             {
-                if (!active || engine != null) return;
+                if (!active || host.Active) return;
                 try
                 {
                     string other = Conflicts.Running();
-                    if (other.Length > 0) throw new EngineException(Conflicts.Message(other) + " Kapattığınızda koruma kendiliğinden açılır.");
+                    if (other.Length > 0) throw new EngineException(Conflicts.Message(other) + " " + Lang.T("svc.resume"));
                     AppConfig cfg = AppConfig.Load();
-                    Engine e = new Engine(cfg, false);
-                    e.Start();
-                    engine = e;
+                    Lang.Apply(cfg.Language);
+                    host.Start(cfg);
                     error = null;
                     attempts = 0;
-                    Log.Write("Koruma açıldı: " + e.Active.Name + ", " + e.TargetCount + " program kuralı.");
                 }
                 catch (Exception ex)
                 {
-                    if (ex.Message != error) Log.Write("Koruma açılamadı: " + ex.Message);
+                    if (ex.Message != error) Log.Write(Lang.F("log.startfail", ex.Message));
                     error = ex.Message;
-                    engine = null;
                     attempts++;
                     if (retry != null) retry.Dispose();
                     retry = new Timer(delegate { Launch(); }, null, attempts < 6 ? 10000 : 60000, Timeout.Infinite);
                 }
-                StatusSnapshot.From(engine, error).Save();
+                host.Snapshot(error).Save();
             }
         }
 
-        void Halt()
+        void Halt(bool log)
         {
             lock (gate)
             {
@@ -165,33 +208,28 @@ namespace EclipseConnection
                     retry.Dispose();
                     retry = null;
                 }
-                if (engine != null)
-                {
-                    engine.Stop();
-                    engine = null;
-                    Log.Write("Koruma kapatıldı.");
-                }
+                host.Stop(log);
             }
         }
 
         protected override void OnStop()
         {
             active = false;
-            Halt();
-            StatusSnapshot.From(null, null).Save();
+            Halt(true);
+            new StatusSnapshot().Save();
         }
 
         protected override void OnShutdown()
         {
             active = false;
-            Halt();
+            Halt(true);
         }
 
         protected override void OnCustomCommand(int command)
         {
             if (command == CommandReload)
             {
-                Halt();
+                Halt(false);
                 lock (gate)
                 {
                     attempts = 0;
@@ -201,10 +239,12 @@ namespace EclipseConnection
             }
             else if (command == CommandStatus)
             {
-                lock (gate)
-                {
-                    StatusSnapshot.From(engine, error).Save();
-                }
+                host.Snapshot(error).Save();
+            }
+            else if (command == CommandLanguage)
+            {
+                ApplyLanguage();
+                host.Snapshot(error).Save();
             }
         }
     }

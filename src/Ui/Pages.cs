@@ -7,12 +7,12 @@ namespace EclipseConnection
 {
     internal sealed class StrategyPage : PageBase
     {
-        readonly TextLabel heading = new TextLabel("Yöntemler", Theme.Font(13f, true), Theme.Text);
+        readonly TextLabel heading = new TextLabel(Lang.T("methods.title"), Theme.Font(13f, true), Theme.Text);
         readonly TextLabel info = new TextLabel("", Theme.Font(8.75f, false), Theme.Muted);
         readonly Panel list = ScrollHost();
         readonly List<StrategyRow> rows = new List<StrategyRow>();
-        readonly FlatButton test = new FlatButton("Tümünü test et", true);
-        readonly FlatButton custom = new FlatButton("Özel yöntem…", false);
+        readonly FlatButton test = new FlatButton(Lang.T("methods.testall"), true);
+        readonly FlatButton custom = new FlatButton(Lang.T("methods.custom"), false);
 
         public StrategyPage(Controller ctl) : base(ctl)
         {
@@ -25,9 +25,7 @@ namespace EclipseConnection
                     if (Ctl.Busy) return;
                     string id = ((StrategyRow)sender).Item.Id;
                     if (Ctl.Config.Strategy == id) return;
-                    Ctl.Config.Strategy = id;
-                    Ctl.Notice = "";
-                    Ctl.Save(true);
+                    Ctl.ChooseStrategy(id);
                 };
                 rows.Add(row);
                 list.Controls.Add(row);
@@ -39,8 +37,7 @@ namespace EclipseConnection
                 {
                     if (d.ShowDialog(FindForm()) != DialogResult.OK) return;
                     Ctl.Config.Custom = d.Result;
-                    Ctl.Config.Strategy = "custom";
-                    Ctl.Save(true);
+                    Ctl.ChooseStrategy("custom");
                 }
             };
             Controls.AddRange(new Control[] { heading, info, list, test, custom });
@@ -64,8 +61,10 @@ namespace EclipseConnection
         {
             AppConfig cfg = Ctl.Config;
             Isp isp = Isp.Find(cfg.Isp);
-            string text = isp.Name + " için önerilen yöntem işaretli. ";
-            text += cfg.Tested.Length > 0 ? "Son test: " + cfg.Tested + "." : "Test, bağlantında çalışanları bulup en iyisini seçer.";
+            string text = Lang.F("methods.info", isp.Name) + " ";
+            text += cfg.Tested.Length > 0 ? Lang.F("methods.lasttest", cfg.Tested) : Lang.T("methods.hint");
+            string net = Ctl.Status.Network.Length > 0 ? Ctl.Status.Network : Ctl.Network.Name;
+            if (cfg.Profiles && net.Length > 0) text += " " + Lang.F("methods.network", net);
             info.Set(text, Theme.Muted);
             foreach (StrategyRow row in rows)
             {
@@ -77,20 +76,20 @@ namespace EclipseConnection
                 row.Enabled = !Ctl.Busy;
                 row.Invalidate();
             }
-            test.Enabled = !Ctl.Busy;
-            test.Text = Ctl.Testing ? "Test ediliyor…" : "Tümünü test et";
+            test.Enabled = !Ctl.Busy && !Ctl.Status.Healing;
+            test.Text = Lang.T(Ctl.Testing ? "home.testingdots" : "methods.testall");
             custom.Enabled = !Ctl.Busy;
         }
     }
 
     internal sealed class AppsPage : PageBase
     {
-        readonly TextLabel heading = new TextLabel("Programlar", Theme.Font(13f, true), Theme.Text);
-        readonly TextLabel info = new TextLabel("Yalnızca listedeki programların bağlantıları işlenir. Diğer uygulamalar ve oyunlar hiç etkilenmez.", Theme.Font(8.75f, false), Theme.Muted);
+        readonly TextLabel heading = new TextLabel(Lang.T("apps.title"), Theme.Font(13f, true), Theme.Text);
+        readonly TextLabel info = new TextLabel(Lang.T("apps.info"), Theme.Font(8.75f, false), Theme.Muted);
         readonly Panel list = ScrollHost();
         readonly List<TargetRow> rows = new List<TargetRow>();
-        readonly FlatButton add = new FlatButton("Program ekle…", true);
-        readonly FlatButton roblox = new FlatButton("Roblox ekle", false);
+        readonly FlatButton add = new FlatButton(Lang.T("apps.add"), true);
+        readonly FlatButton roblox = new FlatButton(Lang.T("apps.roblox"), false);
         int builtFor = -1;
 
         public AppsPage(Controller ctl) : base(ctl)
@@ -191,41 +190,79 @@ namespace EclipseConnection
     {
         readonly Panel host = ScrollHost();
         readonly List<Control> items = new List<Control>();
+        readonly Selector language = new Selector("", true);
         readonly ToggleSwitch autostart = new ToggleSwitch();
         readonly ToggleSwitch hidden = new ToggleSwitch();
         readonly ToggleSwitch autoconnect = new ToggleSwitch();
         readonly ToggleSwitch service = new ToggleSwitch();
+        readonly ToggleSwitch heal = new ToggleSwitch();
+        readonly ToggleSwitch profiles = new ToggleSwitch();
+        readonly FlatButton forget = new FlatButton(Lang.T("set.forgetbtn"), false);
         readonly Selector dns = new Selector("", true);
         readonly ToggleSwitch dnsAll = new ToggleSwitch();
         readonly ToggleSwitch quic = new ToggleSwitch();
         readonly ToggleSwitch voice = new ToggleSwitch();
         readonly ToggleSwitch everywhere = new ToggleSwitch();
-        readonly FlatButton log = new FlatButton("Göster", false);
-        readonly FlatButton folder = new FlatButton("Aç", false);
+        readonly ToggleSwitch lan = new ToggleSwitch();
+        readonly FlatButton lanInfo = new FlatButton(Lang.T("set.show"), false);
+        readonly ToggleSwitch updateAuto = new ToggleSwitch();
+        readonly FlatButton updateNow = new FlatButton(Lang.T("set.checkbtn"), false);
+        readonly FlatButton report = new FlatButton(Lang.T("set.reportbtn"), false);
+        readonly FlatButton log = new FlatButton(Lang.T("set.show"), false);
+        readonly FlatButton folder = new FlatButton(Lang.T("set.open"), false);
+        readonly SettingRow profilesRow;
+        readonly SettingRow forgetRow;
+        readonly SettingRow lanRow;
+        readonly SettingRow updateRow;
 
         public SettingsPage(Controller ctl) : base(ctl)
         {
+            language.Width = Theme.S(170);
+            language.Add("auto", Lang.T("lang.auto"));
+            language.Add("en", "English");
+            language.Add("tr", "Türkçe");
+            language.Add("es", "Español");
             dns.Width = Theme.S(170);
             foreach (DohProvider p in DohProvider.All) dns.Add(p.Id, p.Name);
-            dns.Add("off", "Kapalı");
-            log.Size = new Size(Theme.S(84), Theme.S(32));
-            folder.Size = new Size(Theme.S(84), Theme.S(32));
-            items.Add(new SectionLabel("Başlangıç"));
-            items.Add(new SettingRow("Windows ile başlat", "Oturum açıldığında tepside açılır", autostart));
-            items.Add(new SettingRow("Tepside sessiz başlat", "Açılışta paneli göstermez", hidden));
-            items.Add(new SettingRow("Korumayı otomatik aç", "Uygulama başlarken koruma açılır", autoconnect));
-            items.Add(new SettingRow("Windows servisi olarak çalıştır", "Tek tıkla kurulur, oturum açmadan önce bile çalışır", service));
-            items.Add(new SectionLabel("Ağ"));
-            items.Add(new SettingRow("Güvenli DNS (DoH)", "Hedef alan adlarını şifreli DNS ile çözer", dns));
-            items.Add(new SettingRow("Tüm DNS sorgularını şifrele", "Kapalıyken yalnızca hedef alan adları", dnsAll));
-            items.Add(new SettingRow("QUIC'i engelle", "Hedef programlar kararlı TCP'ye geçer", quic));
-            items.Add(new SettingRow("Ses bağlantısı koruması", "Sesli sohbet bağlanmıyorsa açın", voice));
-            items.Add(new SettingRow("Tarayıcılarda da uygula", "Hedef alan adları her programda açılır", everywhere));
-            items.Add(new SectionLabel("Bakım"));
-            items.Add(new SettingRow("Günlük kayıtları", "Sorun giderme için son olaylar", log));
-            items.Add(new SettingRow("Ayar klasörü", "Yapılandırma ve günlük dosyaları", folder));
-            items.Add(new SettingRow("Eclipse Connection " + Program.Version, "MIT lisanslı açık kaynak · WinDivert 2.2.2", null));
+            dns.Add("off", Lang.T("set.dnsoff"));
+            foreach (FlatButton b in new FlatButton[] { forget, lanInfo, updateNow, report, log, folder }) b.Size = new Size(Theme.S(96), Theme.S(32));
+            items.Add(new SectionLabel(Lang.T("sec.general")));
+            items.Add(new SettingRow(Lang.T("set.language"), Lang.T("set.language.d"), language));
+            items.Add(new SectionLabel(Lang.T("sec.startup")));
+            items.Add(new SettingRow(Lang.T("set.autostart"), Lang.T("set.autostart.d"), autostart));
+            items.Add(new SettingRow(Lang.T("set.hidden"), Lang.T("set.hidden.d"), hidden));
+            items.Add(new SettingRow(Lang.T("set.autoconnect"), Lang.T("set.autoconnect.d"), autoconnect));
+            items.Add(new SettingRow(Lang.T("set.service"), Lang.T("set.service.d"), service));
+            items.Add(new SectionLabel(Lang.T("sec.protection")));
+            items.Add(new SettingRow(Lang.T("set.heal"), Lang.T("set.heal.d"), heal));
+            profilesRow = new SettingRow(Lang.T("set.profiles"), Lang.T("set.profiles.d"), profiles);
+            items.Add(profilesRow);
+            forgetRow = new SettingRow(Lang.T("set.forget"), "", forget);
+            items.Add(forgetRow);
+            items.Add(new SectionLabel(Lang.T("sec.network")));
+            items.Add(new SettingRow(Lang.T("set.dns"), Lang.T("set.dns.d"), dns));
+            items.Add(new SettingRow(Lang.T("set.dnsall"), Lang.T("set.dnsall.d"), dnsAll));
+            items.Add(new SettingRow(Lang.T("set.quic"), Lang.T("set.quic.d"), quic));
+            items.Add(new SettingRow(Lang.T("set.voice"), Lang.T("set.voice.d"), voice));
+            items.Add(new SettingRow(Lang.T("set.everywhere"), Lang.T("set.everywhere.d"), everywhere));
+            lanRow = new SettingRow(Lang.T("set.lan"), Lang.T("set.lan.d"), lan);
+            items.Add(lanRow);
+            items.Add(new SettingRow(Lang.T("set.lansetup"), Lang.T("set.lansetup.d"), lanInfo));
+            items.Add(new SectionLabel(Lang.T("sec.updates")));
+            items.Add(new SettingRow(Lang.T("set.updateauto"), Lang.T("set.updateauto.d"), updateAuto));
+            updateRow = new SettingRow(Lang.T("set.updatenow"), Lang.T("set.updatenow.d"), updateNow);
+            items.Add(updateRow);
+            items.Add(new SectionLabel(Lang.T("sec.maintenance")));
+            items.Add(new SettingRow(Lang.T("set.report"), Lang.T("set.report.d"), report));
+            items.Add(new SettingRow(Lang.T("set.log"), Lang.T("set.log.d"), log));
+            items.Add(new SettingRow(Lang.T("set.folder"), Lang.T("set.folder.d"), folder));
+            items.Add(new SettingRow("Eclipse Connection " + Program.Version, Lang.T("set.about"), null));
             foreach (Control c in items) host.Controls.Add(c);
+            language.Changed += delegate
+            {
+                if (Lang.Normalize(language.Value) == Ctl.Config.Language) return;
+                Ctl.SetLanguage(language.Value);
+            };
             autostart.Toggled += delegate { Ctl.SetAutostart(autostart.On); };
             hidden.Toggled += delegate
             {
@@ -238,6 +275,24 @@ namespace EclipseConnection
                 Ctl.Save(false);
             };
             service.Toggled += delegate { Ctl.SetService(service.On); };
+            heal.Toggled += delegate
+            {
+                Ctl.Config.SelfHeal = heal.On;
+                Ctl.Save(true);
+            };
+            profiles.Toggled += delegate
+            {
+                Ctl.Config.Profiles = profiles.On;
+                if (profiles.On) Ctl.Config.StrategyNet = "";
+                Ctl.Save(true);
+            };
+            forget.Click += delegate
+            {
+                using (MessageDialog d = new MessageDialog(Lang.T("set.forget"), Lang.T("forget.ask"), Lang.T("set.forgetbtn"), true))
+                {
+                    if (d.ShowDialog(FindForm()) == DialogResult.OK) Ctl.ForgetNetworks();
+                }
+            };
             dns.Changed += delegate
             {
                 Ctl.Config.Dns = dns.Value;
@@ -263,6 +318,38 @@ namespace EclipseConnection
                 Ctl.Config.Everywhere = everywhere.On;
                 Ctl.Save(true);
             };
+            lan.Toggled += delegate
+            {
+                Ctl.Config.LanShare = lan.On;
+                Ctl.Save(true);
+                if (lan.On) ShowLan();
+            };
+            lanInfo.Click += delegate { ShowLan(); };
+            updateAuto.Toggled += delegate
+            {
+                Ctl.Config.UpdateCheck = updateAuto.On;
+                Ctl.Save(false);
+                if (updateAuto.On) Ctl.AutoUpdateTick();
+            };
+            updateNow.Click += delegate
+            {
+                if (Ctl.UpdateAvailable.Length > 0)
+                {
+                    Updater.OpenPage();
+                    return;
+                }
+                using (MessageDialog d = new MessageDialog(Lang.T("set.updatenow"), Lang.F("upd.ask", Updater.Host), Lang.T("set.checkbtn"), true))
+                {
+                    if (d.ShowDialog(FindForm()) == DialogResult.OK) Ctl.CheckUpdates(true);
+                }
+            };
+            report.Click += delegate
+            {
+                using (ReportDialog d = new ReportDialog(Ctl))
+                {
+                    d.ShowDialog(FindForm());
+                }
+            };
             log.Click += delegate
             {
                 using (LogDialog d = new LogDialog(Ctl.Runtime.ServiceMode))
@@ -272,6 +359,14 @@ namespace EclipseConnection
             };
             folder.Click += delegate { Ctl.OpenDataFolder(); };
             Controls.Add(host);
+        }
+
+        void ShowLan()
+        {
+            using (LanDialog d = new LanDialog(Ctl))
+            {
+                d.ShowDialog(FindForm());
+            }
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -284,25 +379,55 @@ namespace EclipseConnection
         public override void Sync()
         {
             AppConfig cfg = Ctl.Config;
+            StatusSnapshot st = Ctl.Status;
             bool idle = !Ctl.Busy;
+            language.Value = cfg.Language;
             autostart.On = Ctl.AutostartOn;
             hidden.On = cfg.StartHidden;
             autoconnect.On = cfg.AutoConnect;
             service.On = Ctl.Runtime.ServiceMode;
+            heal.On = cfg.SelfHeal;
+            profiles.On = cfg.Profiles;
             dns.Value = DohProvider.Find(cfg.Dns) != null ? DohProvider.Find(cfg.Dns).Id : "off";
             dnsAll.On = cfg.DnsAll;
             quic.On = cfg.BlockQuic;
             voice.On = cfg.VoiceGuard;
             everywhere.On = cfg.Everywhere;
+            lan.On = cfg.LanShare;
+            updateAuto.On = cfg.UpdateCheck;
+            string net = st.Network.Length > 0 ? st.Network : Ctl.Network.Name;
+            profilesRow.Describe(cfg.Profiles && net.Length > 0 ? Lang.F("set.profiles.now", net) : Lang.T("set.profiles.d"), Theme.Muted);
+            forgetRow.Describe(Lang.F("set.forget.d", cfg.Networks.Count), Theme.Muted);
+            if (!cfg.LanShare) lanRow.Describe(Lang.T("set.lan.d"), Theme.Muted);
+            else if (Ctl.Network.IsPublic) lanRow.Describe(Lang.T("set.lan.public"), Theme.Bad);
+            else if (!st.Running) lanRow.Describe(Lang.T("set.lan.idle"), Theme.Muted);
+            else if (st.LanError.Length > 0 && !st.Lan) lanRow.Describe(st.LanError, Theme.Bad);
+            else if (st.LanIp.Length > 0) lanRow.Describe(Lang.F("set.lan.on", st.LanIp), Theme.Good);
+            else lanRow.Describe(Lang.T("set.lan.starting"), Theme.Muted);
+            string available = Ctl.UpdateAvailable;
+            if (Ctl.CheckingUpdate) updateRow.Describe(Lang.T("upd.checking"), Theme.Muted);
+            else if (available.Length > 0) updateRow.Describe(Lang.F("upd.short", available), Theme.Accent);
+            else if (Ctl.Update != null && !Ctl.Update.Ok) updateRow.Describe(Lang.F("upd.error", Ctl.Update.Error), Theme.Bad);
+            else if (Ctl.Update != null) updateRow.Describe(Lang.F("upd.latest", Program.Version), Theme.Good);
+            else updateRow.Describe(Lang.T("set.updatenow.d"), Theme.Muted);
+            updateNow.Text = Lang.T(available.Length > 0 ? "set.downloadbtn" : "set.checkbtn");
+            language.Enabled = idle;
             autostart.Enabled = idle;
             hidden.Enabled = idle;
             autoconnect.Enabled = idle;
             service.Enabled = idle;
+            heal.Enabled = idle;
+            profiles.Enabled = idle;
+            forget.Enabled = idle && cfg.Networks.Count > 0;
             dns.Enabled = idle;
             dnsAll.Enabled = idle && cfg.DnsEnabled;
             quic.Enabled = idle;
             voice.Enabled = idle;
             everywhere.Enabled = idle;
+            lan.Enabled = idle;
+            updateAuto.Enabled = idle;
+            updateNow.Enabled = !Ctl.CheckingUpdate;
+            report.Enabled = idle && !st.Healing;
         }
     }
 }

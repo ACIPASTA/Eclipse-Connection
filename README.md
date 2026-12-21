@@ -1,239 +1,314 @@
 <p align="center">
-  <img src="assets/logo.png" width="104" alt="Eclipse Connection simgesi">
+  <img src="assets/logo.png" width="104" alt="Eclipse Connection icon">
 </p>
 
 <h1 align="center">Eclipse Connection</h1>
 
 <p align="center">
-  Discord'u ve seçtiğin programları DPI engeline takılmadan çalıştıran, yalnızca hedef programlara dokunan hafif bir Windows uygulaması.
+  A lightweight Windows app that keeps Discord and the programs you choose working past DPI blocking, touching nothing but those programs.
 </p>
 
 <p align="center">
-  <a href="LICENSE">MIT Lisansı</a> ·
+  <b>English</b> · <a href="README.tr.md">Türkçe</a> · <a href="README.es.md">Español</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE">MIT License</a> ·
   Windows 10 / 11 (x64, x86) ·
   .NET Framework 4.8 · WinDivert 2.2.2
 </p>
 
 ---
 
-## Neden Eclipse Connection?
+## Why Eclipse Connection?
 
-- **Ping artmaz.** VPN ya da uzak sunucu yoktur. Trafiğin kendi bağlantından, her zamanki yoldan gider. Uygulama yalnızca bağlantı kurulurken giden ilk TLS paketini DPI cihazının okuyamayacağı biçime sokar.
-- **Yalnızca hedefe dokunur.** Çekirdek filtresi sadece TLS el sıkışmalarını, DNS sorgularını ve QUIC başlangıç paketlerini görür. Bunlar da yalnızca listedeki programlara aitse işlenir. Oyunlar, tarayıcılar ve indirmeler etkilenmez.
-- **Kaynak tüketmez.** İş parçacıkları paket gelene kadar uyur. Panel kapatıldığında bellek serbest bırakılır, geriye yalnızca tepsi simgesi kalır.
-- **Sağlayıcına göre ayarlanır.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet ve diğerleri için öneri sırası vardır. Tek tıklık otomatik test, bağlantında gerçekten çalışan yöntemi bulur ve seçer.
-- **Tek tıkla kurulur.** `Kur.bat` eksik .NET Framework'ü ve WinDivert sürücüsünü indirir, doğrular ve kurar.
-- **Tamamen açık kaynaktır.** Kod MIT lisanslıdır, harici kütüphane kullanılmaz.
+- **No extra ping.** There is no VPN and no remote server. Your traffic leaves through your own connection, on its usual route. The app only reshapes the first TLS packet of a connection so the DPI box can't read it.
+- **Touches only your targets.** The kernel filter sees only TLS handshakes, DNS queries and QUIC initial packets, and handles them only if they belong to a program on your list. Games, browsers and downloads are left alone.
+- **Light on resources.** Worker threads sleep until a packet arrives. Closing the panel frees its memory and leaves only the tray icon.
+- **Tuned to your provider.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet and others have their own recommended order. A one-click test finds the method that really works on your line and selects it.
+- **Heals itself.** If connections start failing, the app finds a working method on its own and remembers the best one for every network you use.
+- **Shares with your home.** Phones and tablets on the same Wi-Fi can reach Discord through your PC.
+- **One-click setup.** `Kur.bat` downloads, verifies and installs a missing .NET Framework and the WinDivert driver.
+- **Fully open source.** MIT licensed, no third-party libraries.
 
-## Özellikler
+## Features
 
-| Özellik | Açıklama |
+| Feature | Description |
 |---|---|
-| Sade panel | Tek güç düğmesi, sağlayıcı seçimi, etkin yöntem kartı ve otomatik test aynı ekranda |
-| 7 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları ve sıra elle ayarlanabilir |
-| Otomatik test | Discord sunucularına gerçek TLS bağlantısı kurarak her yöntemi ölçer, en iyisini **EN İYİ** etiketiyle öne çıkarır ve seçer |
-| Program listesi | Discord (Stable, PTB, Canary ve güncelleyicisi) hazır gelir. Roblox tek tıkla eklenir. İstediğin `.exe` dosyasını alan adlarıyla birlikte ekleyebilirsin |
-| Güvenli DNS (DoH) | Hedef alan adları Cloudflare, Google, AdGuard veya OpenDNS üzerinden şifreli çözülür, operatör DNS'inin yanlış yanıtları devre dışı kalır |
-| QUIC engelleme | Hedef programların QUIC denemeleri düşürülür, programlar kararlı TCP bağlantısına geçer |
-| Ses bağlantısı koruması | Discord sesli sohbetinin IP keşif paketinden önce sahte UDP paketleri gönderir |
-| Windows ile başlat | Görev Zamanlayıcı kullanılır, oturum açılınca UAC sorusu olmadan tepside başlar |
-| Tepside sessiz başlat | Açılışta panel gösterilmez, uygulama yalnızca tepside çalışır |
-| Windows servisi | Tek tıkla servis olarak kurulur. Koruma oturum açılmadan önce başlar, panel kapalıyken de çalışır |
-| Günlük kayıtları | Son olaylar panelden görüntülenir ve tek tıkla kopyalanır |
+| Simple panel | One power button, provider choice, active method card and automatic test on a single screen |
+| 7 built-in methods + custom | Fake packet type, TTL, repeat count, split points and order can be set by hand |
+| Automatic test | Measures every method with real TLS connections to Discord, marks the winner **BEST** and selects it |
+| Self-healing protection | Watches whether target connections succeed. If they keep failing, it re-tests in the background and switches to a working method |
+| Per-network profiles | Remembers the best method for each Wi-Fi or network and switches automatically when you move between them |
+| Home network sharing | Phones, tablets and consoles on the same network reach your target apps through this PC by using it as their DNS server |
+| Connection report | Diagnoses DNS, the type of block (DNS, SNI or IP), server distance and every method, then explains the result in plain words |
+| Languages | English, Turkish and Spanish. Picked from the Windows language automatically, changeable in Settings |
+| Update check | Manual by default. Optional daily check that tells you when a new version is out |
+| Program list | Discord (Stable, PTB, Canary and its updater) comes built in. Roblox is one click away. Add any `.exe` together with its domains |
+| Secure DNS (DoH) | Target domains are resolved over Cloudflare, Google, AdGuard or OpenDNS, so the provider's wrong DNS answers stop mattering |
+| QUIC blocking | QUIC attempts by target programs are dropped, so they fall back to stable TCP |
+| Voice connection guard | Sends decoy UDP packets before Discord voice's IP discovery packet |
+| Start with Windows | Uses Task Scheduler, starts in the tray at sign-in without a UAC prompt |
+| Windows service | Installs as a service in one click. Protection starts before sign-in and keeps running when the panel is closed |
+| Logs | Recent events can be viewed in the panel and copied in one click |
 
-## Nasıl çalışır?
+## How it works
 
-Türkiye'deki Discord engeli iki noktada uygulanır:
+The Discord block in Turkey is applied in two places:
 
-1. **DNS:** Operatörün DNS sunucusu Discord adresleri için yanlış yanıt döner.
-2. **SNI denetimi (DPI):** HTTPS bağlantısının ilk paketindeki şifrelenmemiş sunucu adı (SNI) okunur ve bağlantı kesilir.
+1. **DNS:** The provider's DNS server returns wrong answers for Discord addresses.
+2. **SNI inspection (DPI):** The unencrypted server name (SNI) in the first packet of an HTTPS connection is read and the connection is reset.
 
-Eclipse Connection, [WinDivert](https://reqrypt.org/windivert.html) sürücüsüyle yalnızca şu paketleri yakalar:
+Eclipse Connection uses the [WinDivert](https://reqrypt.org/windivert.html) driver to capture only these packets:
 
-- **TLS ClientHello:** Hedef programın ilk paketinden önce sahte bir el sıkışma (SNI: `www.google.com`) gönderilir. Sahte paket DPI cihazına ulaşır ama sunucuya ulaşmaz: düşük TTL, bozuk sağlama toplamı ya da geçersiz sıra numarası sayesinde yolda düşer veya sunucu tarafından yok sayılır. Gerçek paket ayrıca parçalara bölünür ve gerekirse ters sırada gönderilir. DPI cihazı sahte adı görür, sunucu ise gerçek isteği birleştirir.
-- **DNS:** Hedef alan adlarına giden sorgular DNS-over-HTTPS ile çözülür ve yanıt doğrudan programa iletilir. Sonuçlar süresi dolana kadar önbellekte tutulur. Hiçbir DoH sunucusuna ulaşılamazsa sorgu, operatörlerin karışmadığı alternatif portlardaki çözücülere sorulur: Quad9 `9.9.9.9:9953`, ardından Yandex `77.88.8.8:1253` (GoodbyeDPI-Turkey'in kullandığı yöntem).
-- **QUIC:** Hedef programların QUIC başlangıç paketleri düşürülür.
+- **TLS ClientHello:** Before the target program's first packet, a decoy handshake (SNI `www.google.com`) is sent. The decoy reaches the DPI box but not the server: thanks to a low TTL, a bad checksum or an invalid sequence number it is dropped on the way or ignored by the server. The real packet is also split into pieces and sent in reverse order when needed. The DPI box sees the decoy name while the server reassembles the real request.
+- **DNS:** Queries for target domains are resolved over DNS-over-HTTPS and the answer is handed straight back to the program. Results are cached until they expire. If no DoH server can be reached, the query goes to resolvers on alternate ports that providers don't interfere with: Quad9 `9.9.9.9:9953`, then Yandex `77.88.8.8:1253` (the approach used by GoodbyeDPI-Turkey).
+- **QUIC:** QUIC initial packets of target programs are dropped.
 
-Bağlantı kurulduktan sonraki tüm veri (mesajlar, görüntü, ses, dosyalar) olduğu gibi akar, uygulama ona dokunmaz. Bu yüzden ping ve hız değişmez.
+Everything after the connection is set up (messages, video, voice, files) flows untouched. That's why ping and speed don't change.
 
-Sahte paketlerin TTL değeri, **Eclipse Uyarlamalı** ve **Otomatik TTL** yöntemlerinde sunucudan gelen SYN-ACK paketinin TTL değerine bakılarak sunucuya olan uzaklığa göre hesaplanır. Böylece sahte paket DPI cihazını geçer ama sunucuya varmadan düşer.
+For the **Eclipse Adaptive** and **Auto TTL** methods, the decoy's TTL is calculated from the TTL of the server's SYN-ACK, i.e. from the distance to the server. The decoy passes the DPI box but dies before reaching the server.
 
-## Yöntemler
+### Self-healing
 
-| Yöntem | Ne yapar | GoodbyeDPI'daki yaklaşık karşılığı |
+While protection is on, the engine passively watches the replies to the handshakes it reshaped: a TLS ServerHello means the method works; a reset or six seconds of silence means it failed. After three failures in a row (with a grace period after start-up or a network change), the app runs the method test in the background, keeps the current method if it still works or switches to the best working one, and shows a notification. It retries at most every 10 minutes (30 minutes after a failed attempt). Turn it off in **Settings → Protection** if you prefer to only be notified.
+
+### Per-network profiles
+
+Each network is recognized by the Windows network list (or by the router's hardware address) and stored with its own method and test results. When you choose a method or run the test, it is saved for the current network. When you come back to a network, its saved method is applied automatically. **Forget** in Settings clears the list. Up to 24 networks are kept.
+
+### Home network sharing
+
+When **Settings → Network → Home network sharing** is on and protection is running, this PC becomes a small DNS server and SNI proxy for your local network:
+
+1. A phone uses the PC as its DNS server.
+2. For target domains (such as `discord.com`) the PC answers with its own address; every other name is resolved over secure DNS and answered normally.
+3. The phone connects to the PC on port 443. The PC reads only the server name, connects to the real server, applies the DPI bypass to that connection and then relays the encrypted data without looking at it.
+
+How to connect a device:
+
+1. Connect it to the same Wi-Fi as the PC.
+2. Set its DNS to the PC's address shown in the app (Android: **Wi-Fi → IP settings → Static → DNS 1**; iPhone: **Wi-Fi → (i) → Configure DNS → Manual**). To cover every device at once, enter the PC's address as the DNS server in your router's DHCP settings.
+3. Turn off Private DNS (Android) and any VPN on the device.
+4. Fully close and reopen the app.
+
+Notes: the PC must stay on with protection enabled. Only connections to the apps in your list go through the PC; everything else connects directly. Voice chat may not work on other devices. Windows must treat the network as **Private** (the firewall rule is limited to private networks and the local subnet); the app warns you if it is **Public**. Giving the PC a fixed address (DHCP reservation in the router) keeps the setup working after restarts.
+
+### Connection report
+
+**Settings → Maintenance → Connection report** pauses protection for about a minute and checks:
+
+- each DoH provider, the alternate ports, plain DNS and your system DNS (and whether the system DNS returns a block page);
+- a direct TLS connection to Discord compared with a control name on the same server, which tells an SNI block from a silent drop or an IP block;
+- server distance (TTL) and the automatic fake TTL;
+- every method, one by one.
+
+It ends with a plain-language summary. The report contains no personal data (no local IP, computer name or user name), so it is safe to paste when asking for help.
+
+## Methods
+
+| Method | What it does | Rough GoodbyeDPI equivalent |
 |---|---|---|
-| **Eclipse Uyarlamalı** | Uzaklığa göre hesaplanan TTL'li sahte paket (hesaplanamazsa TTL 5), 2. bayttan ve SNI ortasından bölme, ters sıra | `-5 --set-ttl 5` ve ek SNI bölmesi |
-| **Klasik TTL 5** | TTL 5 sahte paket, 2. bayttan bölme, ters sıra | `--set-ttl 5 -e 2 --reverse-frag` |
-| **Otomatik TTL** | Yalnızca güvenli uzaklıkta sahte paket, 2. bayttan ters bölme | `-5` |
-| **Derin Karıştırma** | Bozuk sağlama toplamlı ve geçmiş sıra numaralı sahte paket, ters bölme | `-9` |
-| **Kısa TTL 3** | Yalnızca TTL 3 sahte paket, bölme yok | `--set-ttl 3` |
-| **Hafif Bölme** | Sahte paket yok, SNI ortasından tek bölme | `-e` bölmesi |
-| **Ters Sıra** | Sahte paket yok, çoklu bölme ve ters sıra | `--reverse-frag` |
-| **Özel** | Tüm ayarlar elle: sahte paket türü, TTL (1–20), tekrar (1–5), bölme noktaları (`2,sni` gibi), ters sıra | — |
+| **Eclipse Adaptive** | Decoy with a distance-based TTL (TTL 5 if unknown), split at byte 2 and the SNI middle, reverse order | `-5 --set-ttl 5` plus an SNI split |
+| **Classic TTL 5** | TTL 5 decoy, split at byte 2, reverse order | `--set-ttl 5 -e 2 --reverse-frag` |
+| **Auto TTL** | Decoy only at a safe distance, reverse split at byte 2 | `-5` |
+| **Deep Scramble** | Decoy with a bad checksum and a past sequence number, reverse split | `-9` |
+| **Short TTL 3** | TTL 3 decoy only, no split | `--set-ttl 3` |
+| **Light Split** | No decoy, a single split at the SNI middle | `-e` split |
+| **Reverse Order** | No decoy, multiple splits in reverse order | `--reverse-frag` |
+| **Custom** | Everything by hand: decoy type, TTL (1–20), repeat (1–5), split points (such as `2,sni`), reverse order | — |
 
-Özel yöntemde bölme noktası olarak bayt sırası (`1`–`1400`), `sni` (sunucu adının ortası) ve `host` (sunucu adının başı) kullanılabilir.
+Custom split points accept a byte offset (`1`–`1400`), `sni` (middle of the server name) and `host` (start of the server name).
 
-## Sağlayıcıya göre öneriler
+## Recommendations by provider
 
-Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve ilk sıradaki **ÖNERİLEN** olarak işaretlenir.
+When you pick your provider, methods are tried in the order below and the first one is marked **RECOMMENDED**.
 
-| Sağlayıcı | Öneri sırası |
+| Provider | Recommended order |
 |---|---|
-| Bilmiyorum / Diğer | Eclipse Uyarlamalı → Klasik TTL 5 → Otomatik TTL → Kısa TTL 3 |
-| Türk Telekom | Klasik TTL 5 → Eclipse Uyarlamalı → Otomatik TTL → Kısa TTL 3 |
-| Turkcell Superonline | Otomatik TTL → Derin Karıştırma → Kısa TTL 3 → Eclipse Uyarlamalı |
-| Vodafone Net | Klasik TTL 5 → Eclipse Uyarlamalı → Derin Karıştırma → Otomatik TTL |
-| TurkNet | Eclipse Uyarlamalı → Hafif Bölme → Ters Sıra → Klasik TTL 5 |
-| Kablonet / Türksat | Eclipse Uyarlamalı → Klasik TTL 5 → Otomatik TTL → Derin Karıştırma |
-| Millenicom, D-Smart ve diğer altyapılar | Klasik TTL 5 → Eclipse Uyarlamalı → Otomatik TTL → Kısa TTL 3 |
-| Mobil hat veya modem | Eclipse Uyarlamalı → Derin Karıştırma → Klasik TTL 5 → Otomatik TTL |
+| Not sure / Other | Eclipse Adaptive → Classic TTL 5 → Auto TTL → Short TTL 3 |
+| Türk Telekom | Classic TTL 5 → Eclipse Adaptive → Auto TTL → Short TTL 3 |
+| Turkcell Superonline | Auto TTL → Deep Scramble → Short TTL 3 → Eclipse Adaptive |
+| Vodafone Net | Classic TTL 5 → Eclipse Adaptive → Deep Scramble → Auto TTL |
+| TurkNet | Eclipse Adaptive → Light Split → Reverse Order → Classic TTL 5 |
+| Kablonet / Türksat | Eclipse Adaptive → Classic TTL 5 → Auto TTL → Deep Scramble |
+| Millenicom, D-Smart and other resellers | Classic TTL 5 → Eclipse Adaptive → Auto TTL → Short TTL 3 |
+| Mobile line or modem | Eclipse Adaptive → Deep Scramble → Classic TTL 5 → Auto TTL |
 
-> Geliştirme sırasında Türkiye'deki bir ev hattında yapılan ölçümde, DPI cihazının SNI'de `discord.com` görünce 10–15 ms içinde bağlantıyı sıfırladığı, TTL değeri 3 ile 8 arasındaki sahte paketlerin bunu aştığı, tek başına bölmenin ve bozuk sağlama toplamlı sahte paketlerin ise aşamadığı görüldü. Bu sıralar o ölçüm ve topluluk deneyimlerinden derlenmiş başlangıç noktalarıdır. Operatörler DPI ayarlarını sık değiştirir ve aynı operatörde bile bölgeye göre fark olabilir. Kesin sonuç için panelde **En iyi yöntemi otomatik bul** düğmesine bas. Test, bağlantında çalışan yöntemler arasından listede en önde olanı seçer ve sonuçları **Yöntemler** sekmesinde milisaniye olarak gösterir.
+> During development, a measurement on a home line in Turkey showed the DPI box resetting the connection within 10–15 ms of seeing `discord.com` in the SNI. Decoys with a TTL between 3 and 8 got past it, while splitting alone and bad-checksum decoys did not. These orders are starting points drawn from that measurement and from community experience. Providers change their DPI settings often, and results can differ by region even on the same provider. For a definite answer, press **Find the best method automatically**. The test picks the highest-ranked method that works on your line and shows the results in milliseconds on the **Methods** tab.
 
-## Kurulum
+## Installation
 
-**Gereksinimler:** Windows 10 veya 11 (64 ya da 32 bit), yönetici hesabı. ARM64 işlemcili cihazlar WinDivert desteklemediği için çalışmaz.
+**Requirements:** Windows 10 or 11 (64 or 32 bit) and an administrator account. ARM64 devices are not supported because WinDivert has no ARM64 driver.
 
-### Hazır paketle (önerilen)
+### From the release package (recommended)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.0.0.zip` dosyasını indir ve bir klasöre çıkar.
-2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
-3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
+1. Download `EclipseConnection-1.1.0.zip` from the [Releases](../../releases) page and extract it.
+2. Double-click `Kur.bat` and approve the administrator prompt.
+3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
 
-### Kaynak koddan
+Upgrading from 1.0.0: run the new `Kur.bat`. Your settings, programs and service mode are kept.
 
-Depoyu **Code → Download ZIP** ile indirip çıkar ya da `git clone` ile klonla, ardından `Kur.bat` dosyasını çalıştır. Hazır derleme bulunmadığında uygulama kurulum sırasında kaynak koddan derlenir. Derleyici .NET Framework ile birlikte gelir, Visual Studio ya da başka bir araç gerekmez.
+### From source
 
-### Kur.bat ne yapar?
+Download the repository with **Code → Download ZIP** or `git clone`, then run `Kur.bat`. Without a prebuilt binary, the app is compiled from source during setup. The compiler ships with the .NET Framework, so Visual Studio or other tools are not needed.
 
-1. Yönetici izni ister.
-2. İşlemci mimarisini denetler (x64 ve x86 desteklenir).
-3. .NET Framework 4.7.2 veya üstü yoksa Microsoft'tan .NET Framework 4.8'i indirir, Microsoft imzasını doğrular ve sessizce kurar.
-4. WinDivert 2.2.2'yi resmi GitHub sürümünden indirir ve arşivin ve her dosyanın SHA-256 özetini koddaki sabit değerlerle karşılaştırır. Eşleşmezse kurulumu durdurur.
-5. Hazır derleme yoksa uygulamayı kaynak koddan derler.
-6. Uygulamayı `C:\Program Files\Eclipse Connection` klasörüne kurar, Başlat menüsü ve masaüstü kısayolu oluşturur, **Uygulamalar ve özellikler** listesine ekler.
-7. Daha önce kurulmuş bir sürüm varsa durdurur, günceller ve servisini yeniden başlatır. Ayarların korunur.
+### What does Kur.bat do?
 
-## Kullanım
+1. Asks for administrator permission.
+2. Checks the processor architecture (x64 and x86 are supported).
+3. If .NET Framework 4.7.2 or newer is missing, downloads .NET Framework 4.8 from Microsoft, verifies the Microsoft signature and installs it silently.
+4. Downloads WinDivert 2.2.2 from its official GitHub release and compares the SHA-256 of the archive and of every file with values fixed in the code. On a mismatch, setup stops.
+5. Compiles the app from source if no prebuilt binary is present.
+6. Installs the app to `C:\Program Files\Eclipse Connection`, creates Start menu and desktop shortcuts and adds it to **Apps & features**.
+7. If an earlier version is installed, stops it, updates it and restarts its service. Your settings are kept.
 
-| Sekme | İçerik |
+Setup messages follow the Windows language (English, Turkish or Spanish).
+
+## Usage
+
+| Tab | Contents |
 |---|---|
-| **Bağlantı** | Güç düğmesi, sağlayıcı seçimi, etkin yöntem ve otomatik test |
-| **Yöntemler** | Tüm yöntemler, test sonuçları, **EN İYİ** ve **ÖNERİLEN** etiketleri, özel yöntem düzenleyicisi |
-| **Programlar** | Tünellenen programlar. Her biri tek tıkla açılıp kapatılır, yenileri eklenir |
-| **Ayarlar** | Başlangıç, servis, DNS, QUIC, ses koruması, günlük kayıtları |
+| **Connection** | Power button, provider choice, active method and automatic test |
+| **Methods** | All methods, test results, **BEST** and **RECOMMENDED** badges, custom method editor |
+| **Programs** | Tunneled programs. Each can be switched on or off in one click; new ones can be added |
+| **Settings** | Language, startup, service, self-healing, network profiles, DNS, QUIC, voice guard, home network sharing, updates, connection report, logs |
 
-Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+4` sekmeler arasında geçiş yapar.
+Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+4` switch tabs.
 
-### Başka bir program eklemek
+### Adding another program
 
-**Programlar → Program ekle…** ile:
+**Programs → Add program…**:
 
-- **Görünen ad:** Listede görünecek ad.
-- **Program dosyası:** `Spotify.exe` gibi dosya adları ya da `Discord\Update.exe` gibi yol sonları, virgülle birden fazla. **Gözat…** ile seçilebilir.
-- **Alan adları (isteğe bağlı):** Güvenli DNS ile çözülecek alan adları. Alt alan adları kendiliğinden kapsanır.
+- **Display name:** The name shown in the list.
+- **Program file:** File names such as `Spotify.exe` or path endings such as `Discord\Update.exe`, comma-separated. **Browse…** picks one for you.
+- **Domains (optional):** Domains to resolve over secure DNS. Subdomains are covered automatically. They are also the names answered by home network sharing.
 
-Ayarlar'daki **Tarayıcılarda da uygula** açıkken, listedeki alan adlarına hangi programdan bağlanılırsa bağlanılsın (örneğin tarayıcıdan discord.com) koruma uygulanır.
+With **Apply in browsers too** turned on, protection applies to the listed domains no matter which program connects to them (for example discord.com in a browser).
 
-### Servis modu
+### Updates
 
-**Ayarlar → Windows servisi olarak çalıştır** açıldığında koruma `EclipseConnection` adlı Windows servisine taşınır. Servis bilgisayar açılırken başlar, çökerse kendini yeniden başlatır ve panel kapalıyken de çalışır. Panel bu durumda servisi yönetir: güç düğmesi servisi başlatır ya da durdurur, ayar değişiklikleri servise anında uygulanır.
+Update checks are **off by default**: the app never contacts GitHub on its own unless you allow it.
 
-### Komut satırı
+- **Settings → Updates → Check** asks for confirmation, then contacts `api.github.com` once and tells you whether a newer release exists.
+- **Check for updates automatically** does the same at most once a day. When a new version is out, the panel and a tray notification say *"A new version of the app is available. Please update for the best experience."* Clicking it opens the release page in your browser.
 
-| Parametre | Açıklama |
+The request contains only the app version in its User-Agent. Updates are never downloaded or installed automatically.
+
+### Language
+
+The language is taken from Windows: Turkish and Spanish are used when Windows is set to them, every other language falls back to English. **Settings → General → Language** lets you pick one by hand.
+
+### Service mode
+
+With **Settings → Run as a Windows service** on, protection moves to a Windows service named `EclipseConnection`. The service starts with the computer, restarts itself if it crashes and keeps running while the panel is closed. The panel then controls the service: the power button starts or stops it and setting changes are applied to it immediately. Self-healing, network profiles and home network sharing all run inside the service as well.
+
+### Command line
+
+| Parameter | Description |
 |---|---|
-| `--autostart` | Oturum açılışında kullanılır, **Tepside sessiz başlat** açıksa paneli göstermez |
-| `--uninstall` | Uygulamayı onay sorarak kaldırır, `--quiet` ile birlikte sessiz kaldırır |
-| `--service` | Windows servisi tarafından kullanılır, elle çalıştırılmaz |
+| `--autostart` | Used at sign-in. Doesn't show the panel when **Start silently in the tray** is on |
+| `--uninstall` | Uninstalls after asking for confirmation. With `--quiet`, uninstalls silently |
+| `--service` | Used by the Windows service. Don't run it by hand |
 
-## Kaldırma
+## Uninstalling
 
-Aşağıdakilerden biri yeterlidir:
+Either of these is enough:
 
-- Paketteki `Kaldir.bat` dosyasını çalıştır.
-- **Ayarlar → Uygulamalar → Yüklü uygulamalar** listesinden **Eclipse Connection**'ı kaldır.
+- Run `Kaldir.bat` from the package.
+- Remove **Eclipse Connection** from **Settings → Apps → Installed apps**.
 
-Kaldırıcı servisi, başlangıç görevini, kısayolları, ayarları ve program klasörünü siler. WinDivert sürücüsü de durdurulur.
+The uninstaller removes the service, the startup task, the firewall rule, the shortcuts, the settings and the program folder. The WinDivert driver is stopped as well.
 
-## Kaynaktan derleme
+## Building from source
 
 ```powershell
 .\build.bat
 .\build.bat -Package
 ```
 
-- Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
-- `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.0.0.zip` paketini üretir ve SHA-256 özetini yazar.
-- Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.0.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
+- To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
+- `-Package` creates the release package `dist\EclipseConnection-1.1.0.zip` and prints its SHA-256.
+- The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.1.0`) uploads the package to GitHub Releases automatically.
 
-### Proje yapısı
+### Project structure
 
 ```
-assets/            Simge ve logo
-scripts/           Derleme ve kurulum betikleri
-src/Engine.cs      Paket motoru: TLS bölme, sahte paket, DNS ve QUIC işleme
-src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
-src/Prober.cs      Otomatik test
-src/Doh.cs         DNS-over-HTTPS istemcisi
-src/Dns.cs         DNS mesajları ve önbellek
-src/Owners.cs      Bağlantının hangi programa ait olduğunu bulma
-src/Tls.cs         TLS ClientHello ayrıştırma ve sahte el sıkışma
-src/Packet.cs      IPv4/IPv6, TCP ve UDP başlıkları
-src/Native.cs      WinDivert ve Windows API tanımları
-src/ServiceHost.cs Windows servisi
-src/SystemTools.cs Başlangıç görevi, servis kurulumu, kaldırıcı
-src/Ui/            Panel, tepsi simgesi ve iletişim kutuları
-Kur.bat            Tek tıkla kurulum
-Kaldir.bat         Kaldırma
-build.bat          Derleme
+assets/            Icon and logo
+scripts/           Build and setup scripts (lang.ps1 holds setup texts)
+src/Engine.cs      Packet engine: TLS splitting, decoys, DNS, QUIC, health watch
+src/Host.cs        Runs the engine with self-healing, network profiles and sharing
+src/Strategy.cs    Methods and provider recommendations
+src/Prober.cs      Automatic test
+src/Report.cs      Connection report
+src/Network.cs     Network identification and per-network profiles
+src/Lan.cs         Home network sharing: DNS server, SNI proxy, firewall rule
+src/Updater.cs     Update check
+src/Lang.cs        English, Turkish and Spanish texts
+src/Doh.cs         DNS-over-HTTPS client
+src/Dns.cs         DNS messages and cache
+src/Owners.cs      Finds which program owns a connection
+src/Tls.cs         TLS ClientHello parsing and decoy handshake
+src/Packet.cs      IPv4/IPv6, TCP and UDP headers
+src/Native.cs      WinDivert and Windows API definitions
+src/ServiceHost.cs Windows service
+src/SystemTools.cs Startup task, service setup, uninstaller
+src/Ui/            Panel, tray icon and dialogs
+Kur.bat            One-click setup
+Kaldir.bat         Uninstall
+build.bat          Build
 ```
 
-## Sık sorulan sorular
+## FAQ
 
-**Antivirüs uyarı veriyor.**
-WinDivert, ağ paketlerini yakalayıp değiştirebilen bir sürücü olduğu için bazı antivirüsler onu "RiskTool" ya da "HackTool" olarak işaretler. Kurulan WinDivert dosyaları resmi sürümle birebir aynıdır ve SHA-256 ile doğrulanır. Uygulamayı kaynak koddan kendin de derleyebilirsin.
+**My antivirus shows a warning.**
+WinDivert is a driver that can capture and modify network packets, so some antivirus products flag it as "RiskTool" or "HackTool". The installed WinDivert files are identical to the official release and verified with SHA-256. You can also build the app from source yourself.
 
-**GoodbyeDPI, zapret veya benzeri bir araçla birlikte çalışır mı?**
-Aynı anda çalıştırma. İki araç aynı paketleri değiştirmeye çalışır ve bağlantı bozulur. Eclipse Connection, `goodbyedpi.exe` ya da `winws.exe` (zapret) çalışırken korumayı açmaz ve panelde uyarı gösterir. Servis modunda diğer araç kapatıldığında koruma bir dakika içinde kendiliğinden açılır. GoodbyeDPI'ı servis olarak kurduysan önce kendi kaldırma betiğiyle servisini kaldır. Diğer aracın bıraktığı WinDivert 2.x sürücüsü sorun çıkarmaz. Eski bir 1.x sürücü bellekte kaldıysa uygulama onu durdurup yeniden dener, bu da olmazsa panel `654` hatası gösterir ve bilgisayarı yeniden başlatman yeterlidir.
+**Does it work alongside GoodbyeDPI, zapret or similar tools?**
+Don't run them at the same time. Both tools try to modify the same packets and connections break. Eclipse Connection refuses to turn on while `goodbyedpi.exe` or `winws.exe` (zapret) is running and shows a warning. In service mode, protection turns on by itself within a minute after the other tool is closed. If you installed GoodbyeDPI as a service, remove that service with its own uninstall script first. A WinDivert 2.x driver left behind by another tool is fine. If an old 1.x driver is still loaded, the app stops it and retries; if that fails the panel shows error `654` and a restart fixes it.
 
-**Ping'i ya da indirme hızını etkiler mi?**
-Hayır. Trafik başka bir sunucuya yönlendirilmez. Yalnızca bağlantı kurulurken gönderilen ilk paket işlenir.
+**Does it affect ping or download speed?**
+No. Traffic is not routed through any other server. Only the first packet of a connection is handled.
 
-**Discord açılıyor ama sesli sohbete bağlanmıyor.**
-**Ayarlar → Ses bağlantısı koruması**'nı aç.
+**Discord opens but voice chat won't connect.**
+Turn on **Settings → Voice connection guard**.
 
-**Hiçbir yöntem çalışmıyor.**
-Önce **Güvenli DNS** sağlayıcısını değiştirip testi tekrarla. Hâlâ çalışmıyorsa sağlayıcın engeli DPI yerine IP düzeyinde uyguluyor olabilir. Bu durumda yerel paket düzenlemesi yeterli olmaz, VPN gerekir.
+**My phone can't connect through home network sharing.**
+Check that the app shows the PC's address in green, that Windows treats the network as **Private**, that the phone's DNS is exactly that address and that Private DNS / VPN are off on the phone. Some routers isolate Wi-Fi clients from each other ("AP isolation" or "guest network"); sharing can't work there.
 
-**Bazı siteler yavaşladı.**
-Varsayılan olarak yalnızca listedeki programlar etkilenir. **Tarayıcılarda da uygula** açıksa ve tarayıcıda yavaşlık varsa TTL kullanmayan bir yöntem (Hafif Bölme, Ters Sıra) dene.
+**No method works.**
+Change the **Secure DNS** provider and run the test again, then create a **connection report**: its summary shows whether the block is at the DNS, SNI or IP level. An IP-level block can't be solved by local packet shaping; it needs a VPN.
 
-**Sürücü yüklenemedi hatası alıyorum.**
-Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
+**Some sites got slower.**
+By default only programs on the list are affected. If **Apply in browsers too** is on and a browser feels slow, try a method without TTL decoys (Light Split, Reverse Order).
 
-**Ayarlar ve günlükler nerede?**
-`%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`. Bu klasöre yalnızca yöneticiler yazabilir.
+**I get a driver could not be loaded error.**
+The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
 
-## Güvenlik ve gizlilik
+**Where are the settings and logs?**
+In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`. Only administrators can write to this folder.
 
-- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları ve otomatik test sırasında Discord'a yapılan deneme bağlantılarıdır.
-- Uygulama `Program Files` altına, ayarlar ise yalnızca yöneticilerin yazabildiği bir klasöre kurulur. Böylece yetkisiz bir kullanıcı yönetici olarak çalışan dosyaları değiştiremez.
-- Kurulumda indirilen her dosya doğrulanır: WinDivert için sabit SHA-256 özetleri, .NET Framework için Microsoft Authenticode imzası.
-- Paket motoru yalnızca giden paketleri yakalar. Gelen trafik yalnızca uzaklık (TTL) ölçümü için kopyası üzerinden okunur, hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
+## Security and privacy
 
-## Lisans
+- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord during the automatic test, self-healing and the connection report, and — only if you allow it — a single request to `api.github.com` to check for updates.
+- Home network sharing is off by default. When on, it listens only on private addresses, answers only devices on the same local subnet, proxies only the domains on your list, and the Windows firewall rule is limited to the app, the local subnet and private networks.
+- The app is installed under `Program Files` and its settings live in a folder only administrators can write to, so an unprivileged user can't tamper with files that run as administrator.
+- Every file downloaded during setup is verified: fixed SHA-256 hashes for WinDivert, the Microsoft Authenticode signature for the .NET Framework.
+- The packet engine captures only outgoing packets. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health; it is never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
+- The connection report contains no local IP address, computer name or user name. Logs and saved network names stay on your PC.
 
-Eclipse Connection [MIT Lisansı](LICENSE) ile dağıtılır.
+## License
 
-Kurulumda kullanılan [WinDivert](https://github.com/basil00/WinDivert) © basil00, LGPL-3.0 (veya GPL-2.0) lisanslıdır. Değiştirilmeden dağıtılır, lisans metni kurulum klasöründeki `WinDivert-LICENSE.txt` dosyasındadır.
+Eclipse Connection is distributed under the [MIT License](LICENSE).
 
-## Teşekkürler
+[WinDivert](https://github.com/basil00/WinDivert), used during setup, is © basil00 and licensed under LGPL-3.0 (or GPL-2.0). It is distributed unmodified; its license text is in `WinDivert-LICENSE.txt` in the install folder.
 
-DPI atlatma teknikleri konusunda yol gösteren [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI), [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey) ve [zapret](https://github.com/bol-van/zapret) projelerine ve [WinDivert](https://github.com/basil00/WinDivert)'e teşekkürler. Eclipse Connection bu projelerden kod içermez.
+## Thanks
 
-## Sorumluluk reddi
+Thanks to [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI), [GoodbyeDPI-Turkey](https://github.com/cagritaskn/GoodbyeDPI-Turkey) and [zapret](https://github.com/bol-van/zapret) for showing the way on DPI bypass techniques, and to [WinDivert](https://github.com/basil00/WinDivert). Eclipse Connection contains no code from these projects.
 
-Bu yazılım ağ trafiğini yalnızca senin bilgisayarında düzenler, hiçbir trafiği başka bir sunucuya yönlendirmez. Kullanımının bulunduğun ülkedeki yasalara ve hizmet sağlayıcının kullanım koşullarına uygunluğu kullanıcının sorumluluğundadır. Yazılım "olduğu gibi" sunulur, hiçbir garanti verilmez.
+## Disclaimer
+
+This software only changes network traffic on your own computer and never routes traffic through another server. Making sure your use complies with the laws of your country and your provider's terms of service is your responsibility. The software is provided "as is", without any warranty.

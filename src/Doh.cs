@@ -12,25 +12,30 @@ namespace EclipseConnection
     internal sealed class DohProvider
     {
         public readonly string Id;
-        public readonly string Name;
         public readonly string Host;
         public readonly string Path;
         public readonly string[] Ips;
+        readonly string brand;
 
-        DohProvider(string id, string name, string host, string path, params string[] ips)
+        DohProvider(string id, string brand, string host, string path, params string[] ips)
         {
             Id = id;
-            Name = name;
+            this.brand = brand;
             Host = host;
             Path = path;
             Ips = ips;
+        }
+
+        public string Name
+        {
+            get { return Id == "adguard" ? Lang.F("dns.unfiltered", brand) : brand; }
         }
 
         public static readonly DohProvider[] All = new DohProvider[]
         {
             new DohProvider("cloudflare", "Cloudflare", "cloudflare-dns.com", "/dns-query", "1.1.1.1", "1.0.0.1"),
             new DohProvider("google", "Google", "dns.google", "/dns-query", "8.8.8.8", "8.8.4.4"),
-            new DohProvider("adguard", "AdGuard (filtresiz)", "unfiltered.adguard-dns.com", "/dns-query", "94.140.14.140", "94.140.14.141"),
+            new DohProvider("adguard", "AdGuard", "unfiltered.adguard-dns.com", "/dns-query", "94.140.14.140", "94.140.14.141"),
             new DohProvider("opendns", "OpenDNS", "doh.opendns.com", "/dns-query", "146.112.41.2")
         };
 

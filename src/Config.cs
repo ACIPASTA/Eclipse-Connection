@@ -55,7 +55,7 @@ namespace EclipseConnection
         {
             if (!ProtectedLocation)
             {
-                throw new InvalidOperationException("Güvenlik nedeniyle bu özellik yalnızca Kur.bat ile Program Files klasörüne kurulmuş uygulamada kullanılabilir.");
+                throw new InvalidOperationException(Lang.T("err.protected"));
             }
         }
 
@@ -70,7 +70,7 @@ namespace EclipseConnection
                 string dir = Data;
                 if (Directory.Exists(dir) && !Trusted(dir))
                 {
-                    Directory.Move(dir, dir + " (güvensiz " + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ")");
+                    Directory.Move(dir, dir + " (untrusted " + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ")");
                 }
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir, Secure());
                 secured = true;
@@ -135,6 +135,70 @@ namespace EclipseConnection
             if (File.Exists(path)) File.Replace(tmp, path, null);
             else File.Move(tmp, path);
         }
+
+        public static DateTime Stamp(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            }
+            catch (Exception)
+            {
+                return DateTime.MinValue;
+            }
+        }
+    }
+
+    internal sealed class ConfigLock : IDisposable
+    {
+        const string Name = "Global\\EclipseConnection.Config";
+        readonly System.Threading.Mutex mutex;
+        readonly bool owned;
+
+        ConfigLock()
+        {
+            try
+            {
+                System.Security.AccessControl.MutexSecurity security = new System.Security.AccessControl.MutexSecurity();
+                security.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+                    System.Security.AccessControl.MutexRights.FullControl, AccessControlType.Allow));
+                security.AddAccessRule(new System.Security.AccessControl.MutexAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+                    System.Security.AccessControl.MutexRights.FullControl, AccessControlType.Allow));
+                bool created;
+                mutex = new System.Threading.Mutex(false, Name, out created, security);
+                try
+                {
+                    owned = mutex.WaitOne(5000);
+                }
+                catch (System.Threading.AbandonedMutexException)
+                {
+                    owned = true;
+                }
+            }
+            catch (Exception)
+            {
+                mutex = null;
+                owned = false;
+            }
+        }
+
+        public static ConfigLock Take()
+        {
+            return new ConfigLock();
+        }
+
+        public void Dispose()
+        {
+            if (mutex == null) return;
+            try
+            {
+                if (owned) mutex.ReleaseMutex();
+            }
+            catch (Exception)
+            {
+            }
+            mutex.Dispose();
+        }
     }
 
     internal sealed class TargetApp
@@ -192,14 +256,14 @@ namespace EclipseConnection
         public string Describe()
         {
             List<string> parts = new List<string>();
-            if ((Fooling & Fool.AutoTtl) != 0) parts.Add("otomatik TTL");
+            if ((Fooling & Fool.AutoTtl) != 0) parts.Add(Lang.T("custom.autottl"));
             else if ((Fooling & Fool.Ttl) != 0) parts.Add("TTL " + FakeTtl);
-            if ((Fooling & Fool.BadSum) != 0) parts.Add("bozuk sağlama");
-            if ((Fooling & Fool.BadSeq) != 0) parts.Add("geçmiş sıra");
-            if (parts.Count == 0) parts.Add("sahte paket yok");
+            if ((Fooling & Fool.BadSum) != 0) parts.Add(Lang.T("custom.badsum"));
+            if ((Fooling & Fool.BadSeq) != 0) parts.Add(Lang.T("custom.badseq"));
+            if (parts.Count == 0) parts.Add(Lang.T("custom.nofake"));
             string splits = Strategy.FormatSplits(Strategy.ParseSplits(Splits));
-            parts.Add(splits.Length > 0 ? "bölme " + splits : "bölme yok");
-            if (Disorder) parts.Add("ters sıra");
+            parts.Add(splits.Length > 0 ? Lang.F("custom.split", splits) : Lang.T("custom.nosplit"));
+            if (Disorder) parts.Add(Lang.T("custom.disorder"));
             return string.Join(", ", parts.ToArray());
         }
     }
@@ -209,6 +273,68 @@ namespace EclipseConnection
         public string Id;
         public bool Ok;
         public int Ms;
+
+        public static string Pack(List<TestRecord> list)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (TestRecord r in list)
+            {
+                string id = AppConfig.Clean(r.Id).Replace(":", "").Replace(",", "");
+                if (id.Length == 0) continue;
+                if (sb.Length > 0) sb.Append(',');
+                sb.Append(id).Append(':').Append(r.Ok ? 1 : 0).Append(':').Append(r.Ms.ToString(CultureInfo.InvariantCulture));
+            }
+            return sb.ToString();
+        }
+
+        public static TestRecord Unpack(string v)
+        {
+            string[] parts = v.Split(':');
+            if (parts.Length != 3 || parts[0].Trim().Length == 0) return null;
+            TestRecord r = new TestRecord();
+            r.Id = parts[0].Trim();
+            r.Ok = parts[1].Trim() == "1";
+            int ms;
+            r.Ms = int.TryParse(parts[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out ms) ? Math.Max(0, ms) : 0;
+            return r;
+        }
+
+        public static List<TestRecord> UnpackAll(string v)
+        {
+            List<TestRecord> list = new List<TestRecord>();
+            foreach (string item in (v ?? "").Split(','))
+            {
+                TestRecord r = Unpack(item);
+                if (r != null && list.Count < 16) list.Add(r);
+            }
+            return list;
+        }
+
+        public static List<TestRecord> Copy(List<TestRecord> list)
+        {
+            List<TestRecord> copy = new List<TestRecord>();
+            foreach (TestRecord r in list)
+            {
+                TestRecord c = new TestRecord();
+                c.Id = r.Id;
+                c.Ok = r.Ok;
+                c.Ms = r.Ms;
+                copy.Add(c);
+            }
+            return copy;
+        }
+    }
+
+    internal sealed class NetworkProfile
+    {
+        public string Id = "";
+        public string Name = "";
+        public string Strategy = "";
+        public string Best = "";
+        public string Tested = "";
+        public bool Baseline;
+        public string Seen = "";
+        public List<TestRecord> Tests = new List<TestRecord>();
     }
 
     internal sealed class AppConfig
@@ -223,12 +349,33 @@ namespace EclipseConnection
         public bool AutoConnect = true;
         public bool StartHidden = true;
         public bool TrayHintShown;
+        public string Language = "auto";
+        public bool SelfHeal = true;
+        public bool Profiles = true;
+        public bool UpdateCheck;
+        public string UpdateLast = "";
+        public string UpdateLatest = "";
+        public bool LanShare;
+        public string StrategyNet = "";
         public string Best = "";
         public string Tested = "";
         public bool Baseline;
         public CustomStrategy Custom = new CustomStrategy();
         public List<TestRecord> Tests = new List<TestRecord>();
         public List<TargetApp> Targets = new List<TargetApp>();
+        public List<NetworkProfile> Networks = new List<NetworkProfile>();
+
+        public const int MaxNetworks = 24;
+
+        public NetworkProfile NetworkFor(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            foreach (NetworkProfile n in Networks)
+            {
+                if (string.Equals(n.Id, id, StringComparison.OrdinalIgnoreCase)) return n;
+            }
+            return null;
+        }
 
         public bool DnsEnabled
         {
@@ -259,14 +406,48 @@ namespace EclipseConnection
             }
             catch (Exception ex)
             {
-                Log.Write("Ayar dosyası okunamadı, varsayılanlar kullanılıyor: " + ex.Message);
+                Log.Write(Lang.F("log.configread", ex.Message));
             }
             return Defaults();
         }
 
         public void Save()
         {
-            Paths.WriteAtomic(Paths.Config, Serialize());
+            using (ConfigLock.Take())
+            {
+                Paths.WriteAtomic(Paths.Config, Serialize());
+            }
+        }
+
+        public void SaveKeepingNetworks()
+        {
+            using (ConfigLock.Take())
+            {
+                try
+                {
+                    if (File.Exists(Paths.Config) && Paths.DataTrusted())
+                    {
+                        AppConfig disk = Parse(File.ReadAllText(Paths.Config, Encoding.UTF8));
+                        Networks = disk.Networks;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                Paths.WriteAtomic(Paths.Config, Serialize());
+            }
+        }
+
+        public static AppConfig Update(Action<AppConfig> change)
+        {
+            using (ConfigLock.Take())
+            {
+                AppConfig c = Load();
+                string before = c.Serialize();
+                change(c);
+                if (c.Serialize() != before) Paths.WriteAtomic(Paths.Config, c.Serialize());
+                return c;
+            }
         }
 
         static bool Flag(string v)
@@ -291,7 +472,7 @@ namespace EclipseConnection
             return list;
         }
 
-        static string Clean(string v)
+        internal static string Clean(string v)
         {
             return (v ?? "").Replace("\r", " ").Replace("\n", " ").Replace("|", " ").Trim();
         }
@@ -300,6 +481,7 @@ namespace EclipseConnection
         {
             AppConfig c = new AppConfig();
             TargetApp current = null;
+            NetworkProfile net = null;
             bool sawDiscord = false;
             foreach (string rawLine in text.Split('\n'))
             {
@@ -308,7 +490,15 @@ namespace EclipseConnection
                 if (line == "[target]")
                 {
                     current = new TargetApp();
+                    net = null;
                     c.Targets.Add(current);
+                    continue;
+                }
+                if (line == "[network]")
+                {
+                    net = new NetworkProfile();
+                    current = null;
+                    c.Networks.Add(net);
                     continue;
                 }
                 int eq = line.IndexOf('=');
@@ -324,6 +514,18 @@ namespace EclipseConnection
                     else if (k == "domains") current.Domains = List(v);
                     continue;
                 }
+                if (net != null)
+                {
+                    if (k == "id") net.Id = v;
+                    else if (k == "name") net.Name = v;
+                    else if (k == "strategy") net.Strategy = v;
+                    else if (k == "best") net.Best = v;
+                    else if (k == "tested") net.Tested = v;
+                    else if (k == "baseline") net.Baseline = Flag(v);
+                    else if (k == "seen") net.Seen = v;
+                    else if (k == "tests") net.Tests = TestRecord.UnpackAll(v);
+                    continue;
+                }
                 switch (k)
                 {
                     case "strategy": c.Strategy = v; break;
@@ -336,6 +538,14 @@ namespace EclipseConnection
                     case "autoconnect": c.AutoConnect = Flag(v); break;
                     case "hidden": c.StartHidden = Flag(v); break;
                     case "trayhint": c.TrayHintShown = Flag(v); break;
+                    case "language": c.Language = Lang.Normalize(v); break;
+                    case "selfheal": c.SelfHeal = Flag(v); break;
+                    case "profiles": c.Profiles = Flag(v); break;
+                    case "updatecheck": c.UpdateCheck = Flag(v); break;
+                    case "updatelast": c.UpdateLast = v; break;
+                    case "updatelatest": c.UpdateLatest = v; break;
+                    case "lanshare": c.LanShare = Flag(v); break;
+                    case "strategynet": c.StrategyNet = v; break;
                     case "best": c.Best = v; break;
                     case "tested": c.Tested = v; break;
                     case "baseline": c.Baseline = Flag(v); break;
@@ -345,19 +555,25 @@ namespace EclipseConnection
                     case "custom.splits": c.Custom.Splits = v; break;
                     case "custom.disorder": c.Custom.Disorder = Flag(v); break;
                     case "test":
-                        string[] parts = v.Split(':');
-                        if (parts.Length == 3)
-                        {
-                            TestRecord r = new TestRecord();
-                            r.Id = parts[0];
-                            r.Ok = Flag(parts[1]);
-                            r.Ms = Int(parts[2], 0);
-                            c.Tests.Add(r);
-                        }
+                        TestRecord r = TestRecord.Unpack(v);
+                        if (r != null && c.Tests.Count < 16) c.Tests.Add(r);
                         break;
                 }
             }
             c.Targets.RemoveAll(delegate(TargetApp t) { return t.Name.Length == 0 || t.Processes.Count == 0; });
+            c.Networks.RemoveAll(delegate(NetworkProfile n) { return n.Id.Length == 0; });
+            for (int i = c.Networks.Count - 1; i > 0; i--)
+            {
+                for (int j = 0; j < i; j++)
+                {
+                    if (string.Equals(c.Networks[i].Id, c.Networks[j].Id, StringComparison.OrdinalIgnoreCase))
+                    {
+                        c.Networks.RemoveAt(i);
+                        break;
+                    }
+                }
+            }
+            if (c.Networks.Count > MaxNetworks) c.Networks.RemoveRange(MaxNetworks, c.Networks.Count - MaxNetworks);
             foreach (TargetApp t in c.Targets)
             {
                 if (t.BuiltIn) sawDiscord = true;
@@ -369,7 +585,7 @@ namespace EclipseConnection
         public string Serialize()
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("version=1\n");
+            sb.Append("version=2\n");
             sb.Append("strategy=").Append(Clean(Strategy)).Append('\n');
             sb.Append("isp=").Append(Clean(Isp)).Append('\n');
             sb.Append("dns=").Append(Clean(Dns)).Append('\n');
@@ -380,6 +596,14 @@ namespace EclipseConnection
             sb.Append("autoconnect=").Append(AutoConnect ? 1 : 0).Append('\n');
             sb.Append("hidden=").Append(StartHidden ? 1 : 0).Append('\n');
             sb.Append("trayhint=").Append(TrayHintShown ? 1 : 0).Append('\n');
+            sb.Append("language=").Append(Clean(Language)).Append('\n');
+            sb.Append("selfheal=").Append(SelfHeal ? 1 : 0).Append('\n');
+            sb.Append("profiles=").Append(Profiles ? 1 : 0).Append('\n');
+            sb.Append("updatecheck=").Append(UpdateCheck ? 1 : 0).Append('\n');
+            sb.Append("updatelast=").Append(Clean(UpdateLast)).Append('\n');
+            sb.Append("updatelatest=").Append(Clean(UpdateLatest)).Append('\n');
+            sb.Append("lanshare=").Append(LanShare ? 1 : 0).Append('\n');
+            sb.Append("strategynet=").Append(Clean(StrategyNet)).Append('\n');
             sb.Append("best=").Append(Clean(Best)).Append('\n');
             sb.Append("tested=").Append(Clean(Tested)).Append('\n');
             sb.Append("baseline=").Append(Baseline ? 1 : 0).Append('\n');
@@ -390,7 +614,8 @@ namespace EclipseConnection
             sb.Append("custom.disorder=").Append(Custom.Disorder ? 1 : 0).Append('\n');
             foreach (TestRecord r in Tests)
             {
-                sb.Append("test=").Append(Clean(r.Id).Replace(":", "")).Append(':').Append(r.Ok ? 1 : 0).Append(':').Append(r.Ms.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                string packed = TestRecord.Pack(new List<TestRecord> { r });
+                if (packed.Length > 0) sb.Append("test=").Append(packed).Append('\n');
             }
             foreach (TargetApp t in Targets)
             {
@@ -400,6 +625,18 @@ namespace EclipseConnection
                 sb.Append("builtin=").Append(t.BuiltIn ? 1 : 0).Append('\n');
                 sb.Append("processes=").Append(string.Join("|", t.Processes.ConvertAll<string>(Clean).ToArray())).Append('\n');
                 sb.Append("domains=").Append(string.Join("|", t.Domains.ConvertAll<string>(Clean).ToArray())).Append('\n');
+            }
+            foreach (NetworkProfile n in Networks)
+            {
+                sb.Append("\n[network]\n");
+                sb.Append("id=").Append(Clean(n.Id)).Append('\n');
+                sb.Append("name=").Append(Clean(n.Name)).Append('\n');
+                sb.Append("strategy=").Append(Clean(n.Strategy)).Append('\n');
+                sb.Append("best=").Append(Clean(n.Best)).Append('\n');
+                sb.Append("tested=").Append(Clean(n.Tested)).Append('\n');
+                sb.Append("baseline=").Append(n.Baseline ? 1 : 0).Append('\n');
+                sb.Append("seen=").Append(Clean(n.Seen)).Append('\n');
+                sb.Append("tests=").Append(TestRecord.Pack(n.Tests)).Append('\n');
             }
             return sb.ToString();
         }

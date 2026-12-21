@@ -104,9 +104,9 @@ namespace EclipseConnection
         readonly TextLabel title = new TextLabel("", Theme.Font(15f, true), Theme.Text);
         readonly TextLabel subtitle = new TextLabel("", Theme.Font(9.5f, false), Theme.Muted);
         readonly TextLabel notice = new TextLabel("", Theme.Font(9f, false), Theme.Muted);
-        readonly Selector isp = new Selector("Sağlayıcı", false);
+        readonly Selector isp = new Selector(Lang.T("home.isp"), false);
         readonly InfoCard card = new InfoCard();
-        readonly FlatButton find = new FlatButton("En iyi yöntemi otomatik bul", false);
+        readonly FlatButton find = new FlatButton(Lang.T("home.find"), false);
         readonly TextLabel stats = new TextLabel("", Theme.Font(8.5f, false), Theme.Faint);
 
         public event EventHandler OpenStrategies;
@@ -118,7 +118,7 @@ namespace EclipseConnection
             notice.Flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis;
             stats.Flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
             foreach (Isp i in Isp.All) isp.Add(i.Id, i.Name);
-            card.Caption = "Yöntem";
+            card.Caption = Lang.T("home.method");
             power.Click += delegate { Ctl.Toggle(); };
             card.Click += delegate
             {
@@ -126,6 +126,11 @@ namespace EclipseConnection
                 if (h != null) h(this, EventArgs.Empty);
             };
             find.Click += delegate { Ctl.AutoTest(); };
+            notice.Click += delegate
+            {
+                string available = Ctl.UpdateAvailable;
+                if (available.Length > 0 && notice.Text.IndexOf(available, StringComparison.Ordinal) >= 0) Updater.OpenPage();
+            };
             isp.Changed += delegate
             {
                 Isp chosen = Isp.Find(isp.Value);
@@ -134,9 +139,10 @@ namespace EclipseConnection
                 if (string.IsNullOrEmpty(Ctl.Config.Best) && Ctl.Config.Strategy != chosen.Recommended)
                 {
                     Ctl.Config.Strategy = chosen.Recommended;
+                    Ctl.Config.StrategyNet = "";
                     reload = true;
                 }
-                Ctl.Notice = chosen.Name + " için önerilen yöntem: " + Strategy.Find(chosen.Recommended, Ctl.Config).Name + ".";
+                Ctl.Notice = Lang.F("home.ispnote", chosen.Name, Strategy.Find(chosen.Recommended, Ctl.Config).Name);
                 Ctl.NoticeIsError = false;
                 Ctl.Save(reload);
             };
@@ -169,23 +175,28 @@ namespace EclipseConnection
         {
             AppConfig cfg = Ctl.Config;
             bool running = Ctl.Status.Running;
-            power.State = Ctl.Busy ? 2 : running ? 1 : 0;
             power.Enabled = !Ctl.Busy;
-            string mode = Ctl.Runtime.ServiceMode ? " · Servis" : "";
+            string mode = Ctl.Runtime.ServiceMode ? " · " + Lang.T("home.service") : "";
+            power.State = Ctl.Busy || Ctl.Status.Healing ? 2 : running ? 1 : 0;
             if (Ctl.Busy)
             {
-                title.Set(Ctl.Testing ? "Test ediliyor" : "Lütfen bekleyin", Theme.Text);
+                title.Set(Lang.T(Ctl.Testing ? "home.testing" : Ctl.Reporting ? "home.reporting" : "home.wait"), Theme.Text);
                 subtitle.Set(Ctl.BusyText, Theme.Muted);
+            }
+            else if (Ctl.Status.Healing)
+            {
+                title.Set(Lang.T("home.healing"), Theme.Accent);
+                subtitle.Set(Lang.T("home.healingsub"), Theme.Muted);
             }
             else if (running)
             {
-                title.Set("Koruma açık", Theme.Accent);
-                subtitle.Set(TargetSummary(cfg) + " · " + Strategy.Find(cfg.Strategy, cfg).Name + mode, Theme.Muted);
+                title.Set(Lang.T("home.on"), Theme.Accent);
+                subtitle.Set(TargetSummary(cfg) + " · " + Strategy.Find(Ctl.Status.Strategy.Length > 0 ? Ctl.Status.Strategy : cfg.Strategy, cfg).Name + mode, Theme.Muted);
             }
             else
             {
-                title.Set("Koruma kapalı", Theme.Text);
-                subtitle.Set("Açmak için düğmeye tıklayın" + mode, Theme.Muted);
+                title.Set(Lang.T("home.off"), Theme.Text);
+                subtitle.Set(Lang.T("home.offsub") + mode, Theme.Muted);
             }
             string text = Ctl.Notice;
             bool error = Ctl.NoticeIsError;
@@ -194,20 +205,27 @@ namespace EclipseConnection
                 text = Ctl.Status.Error;
                 error = true;
             }
-            notice.Set(text, error ? Theme.Bad : Theme.Muted);
+            if (text.Length == 0 && Ctl.UpdateAvailable.Length > 0)
+            {
+                text = Lang.F("upd.available", Ctl.UpdateAvailable);
+                error = false;
+            }
+            bool update = !error && Ctl.UpdateAvailable.Length > 0 && text.IndexOf(Ctl.UpdateAvailable, StringComparison.Ordinal) >= 0;
+            notice.Set(text, error ? Theme.Bad : update ? Theme.Accent : Theme.Muted);
+            notice.Cursor = update ? Cursors.Hand : Cursors.Default;
             isp.Value = Isp.Find(cfg.Isp).Id;
             isp.Enabled = !Ctl.Busy;
             Strategy s = Strategy.Find(cfg.Strategy, cfg);
             card.Value = s.Name;
             if (cfg.Best == s.Id && s.Id.Length > 0)
             {
-                card.Badge = "EN İYİ";
+                card.Badge = Lang.T("badge.best");
                 card.BadgeFore = Theme.Good;
                 card.BadgeBack = Theme.GoodSoft;
             }
             else if (Isp.Find(cfg.Isp).Recommended == s.Id)
             {
-                card.Badge = "ÖNERİLEN";
+                card.Badge = Lang.T("badge.recommended");
                 card.BadgeFore = Theme.Accent;
                 card.BadgeBack = Theme.AccentSoft;
             }
@@ -216,13 +234,14 @@ namespace EclipseConnection
                 card.Badge = "";
             }
             card.Invalidate();
-            find.Enabled = !Ctl.Busy;
-            find.Text = Ctl.Testing ? "Test ediliyor…" : "En iyi yöntemi otomatik bul";
+            find.Enabled = !Ctl.Busy && !Ctl.Status.Healing;
+            find.Text = Lang.T(Ctl.Testing ? "home.testingdots" : "home.find");
             if (running)
             {
                 StatusSnapshot st = Ctl.Status;
-                string line = "İşlenen bağlantı " + st.Shaped + "  ·  Güvenli DNS " + st.Dns;
+                string line = Lang.F("home.stats", st.Shaped, st.Dns);
                 if (st.Quic > 0) line += "  ·  QUIC " + st.Quic;
+                if (st.Lan) line += "  ·  " + Lang.F("home.lanstats", st.LanConnections);
                 stats.Set(line, Theme.Faint);
             }
             else
@@ -238,9 +257,9 @@ namespace EclipseConnection
             {
                 if (t.Enabled) names.Add(t.Name);
             }
-            if (names.Count == 0) return "Hedef program yok";
+            if (names.Count == 0) return Lang.T("home.notargets");
             if (names.Count == 1) return names[0];
-            return names[0] + " ve " + (names.Count - 1) + " program";
+            return Lang.F("home.andmore", names[0], names.Count - 1);
         }
     }
 }

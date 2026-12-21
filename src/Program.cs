@@ -7,7 +7,7 @@ namespace EclipseConnection
 {
     internal static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         const string MutexName = "Local\\EclipseConnection.Panel";
 
         [STAThread]
@@ -20,6 +20,14 @@ namespace EclipseConnection
                 AppDomain.CurrentDomain.UnhandledException += OnFatal;
                 ServiceBase.Run(new EclipseService());
                 return 0;
+            }
+            try
+            {
+                Lang.Apply(AppConfig.Load().Language);
+            }
+            catch (Exception)
+            {
+                Lang.Apply("auto");
             }
             Theme.Init();
             Application.EnableVisualStyles();
@@ -38,7 +46,7 @@ namespace EclipseConnection
                 Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
                 Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
                 {
-                    Log.Write("Beklenmeyen hata: " + e.Exception);
+                    Log.Write(Lang.F("log.unexpected", e.Exception));
                 };
                 using (EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, TrayApp.ShowEventName))
                 {
@@ -66,7 +74,7 @@ namespace EclipseConnection
 
         static void OnFatal(object sender, UnhandledExceptionEventArgs e)
         {
-            Log.Write("Kritik hata: " + e.ExceptionObject);
+            Log.Write(Lang.F("log.fatal", e.ExceptionObject));
         }
 
         static bool Has(string[] args, string flag)

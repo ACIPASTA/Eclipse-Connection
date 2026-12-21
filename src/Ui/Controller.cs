@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -8,32 +9,48 @@ namespace EclipseConnection
     internal sealed class Controller
     {
         readonly Control ui;
-        public readonly AppConfig Config;
+        public AppConfig Config;
         public readonly Runtime Runtime;
         public StatusSnapshot Status = new StatusSnapshot();
+        public NetInfo Network = new NetInfo();
+        public UpdateInfo Update;
         public bool Busy;
         public string BusyText = "";
         public string Notice = "";
         public bool NoticeIsError;
         public bool AutostartOn;
         public bool Testing;
+        public bool Reporting;
+        public bool CheckingUpdate;
+        public string AlertText = "";
+        public bool AlertIsError;
+        public int AlertId;
         bool polling;
         int stamp;
+        DateTime configStamp;
+        bool statusSeen;
+        long seenEvent;
+        DateTime nextNetwork = DateTime.MinValue;
+        volatile bool cancelReport;
 
         public event EventHandler Changed;
+        public event EventHandler LanguageChanged;
 
         public Controller(Control ui)
         {
             this.ui = ui;
             Config = AppConfig.Load();
+            configStamp = Paths.Stamp(Paths.Config);
             Runtime = new Runtime();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 bool on = Autostart.Enabled();
                 string other = Conflicts.Running();
+                NetInfo net = NetIdentity.Current();
                 Post(delegate
                 {
                     AutostartOn = on;
+                    Network = net;
                     if (other.Length > 0 && Notice.Length == 0)
                     {
                         Notice = Conflicts.Message(other);
@@ -47,6 +64,16 @@ namespace EclipseConnection
         public bool Running
         {
             get { return Status.Running; }
+        }
+
+        public string UpdateAvailable
+        {
+            get
+            {
+                Version latest = Updater.Parse(Config.UpdateLatest);
+                Version mine = Updater.Parse(Program.Version);
+                return latest != null && mine != null && latest > mine ? latest.ToString(3) : "";
+            }
         }
 
         public void Raise()
@@ -66,6 +93,13 @@ namespace EclipseConnection
             }
         }
 
+        void Alert(string text, bool error)
+        {
+            AlertText = text;
+            AlertIsError = error;
+            AlertId++;
+        }
+
         public void RefreshStatus()
         {
             try
@@ -79,28 +113,93 @@ namespace EclipseConnection
             }
         }
 
+        public string EventText(string evt, out bool error)
+        {
+            error = false;
+            if (string.IsNullOrEmpty(evt)) return "";
+            string[] p = evt.Split('|');
+            string key = p[0];
+            if (!key.StartsWith("ev.", StringComparison.Ordinal) || !Lang.Has(key)) return "";
+            string method = p.Length > 1 && p[1].Length > 0 ? Strategy.Find(p[1], Config).Name : "";
+            string net = p.Length > 2 && p[2].Length > 0 ? p[2] : Lang.T("net.unknown");
+            error = key == "ev.healfail" || key == "ev.failing";
+            return Lang.F(key, method, net);
+        }
+
+        void Notify()
+        {
+            if (!statusSeen)
+            {
+                statusSeen = true;
+                seenEvent = Status.EventId;
+                return;
+            }
+            if (Status.EventId == 0 || Status.EventId == seenEvent) return;
+            seenEvent = Status.EventId;
+            bool error;
+            string text = EventText(Status.Event, out error);
+            if (text.Length == 0) return;
+            Notice = text;
+            NoticeIsError = error;
+            Alert(text, error);
+        }
+
         public void Poll(bool full)
         {
             if (polling || Busy) return;
             polling = true;
             int before = stamp;
-            StatusSnapshot current = Status;
+            DateTime known = configStamp;
+            bool wantNet = full && DateTime.UtcNow >= nextNetwork;
+            if (wantNet) nextNetwork = DateTime.UtcNow.AddSeconds(20);
             ThreadPool.QueueUserWorkItem(delegate
             {
                 StatusSnapshot next = null;
+                AppConfig fresh = null;
+                DateTime freshStamp = known;
+                NetInfo net = null;
                 try
                 {
-                    if (full || Runtime.Running != current.Running) next = Runtime.Snapshot();
+                    next = Runtime.Snapshot();
                 }
                 catch (Exception)
                 {
                 }
+                try
+                {
+                    DateTime st = Paths.Stamp(Paths.Config);
+                    if (st != known && st != DateTime.MinValue)
+                    {
+                        fresh = AppConfig.Load();
+                        freshStamp = st;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                if (wantNet) net = NetIdentity.Current();
                 Post(delegate
                 {
                     polling = false;
-                    if (next == null || Busy || before != stamp || next.SameAs(Status)) return;
-                    Status = next;
-                    Raise();
+                    bool changed = false;
+                    if (fresh != null && !Busy && configStamp == known)
+                    {
+                        Config = fresh;
+                        configStamp = freshStamp;
+                        changed = true;
+                    }
+                    if (net != null)
+                    {
+                        if (net.Id != Network.Id || net.Name != Network.Name || net.Category != Network.Category) changed = true;
+                        Network = net;
+                    }
+                    if (next != null && !Busy && before == stamp && !next.SameAs(Status))
+                    {
+                        Status = next;
+                        Notify();
+                        changed = true;
+                    }
+                    if (changed) Raise();
                 });
             });
         }
@@ -134,6 +233,7 @@ namespace EclipseConnection
                 {
                     Busy = false;
                     BusyText = "";
+                    Notify();
                     if (error != null)
                     {
                         Notice = error;
@@ -168,30 +268,38 @@ namespace EclipseConnection
         public void Start()
         {
             if (Busy || Blocked()) return;
-            Work("Koruma açılıyor…", delegate { Runtime.Start(Config); }, null);
+            Work(Lang.T("busy.starting"), delegate { Runtime.Start(Config); }, null);
         }
 
         public void Stop()
         {
-            Work("Koruma kapatılıyor…", delegate { Runtime.Stop(); }, null);
+            Work(Lang.T("busy.stopping"), delegate { Runtime.Stop(); }, null);
+        }
+
+        bool Store(bool keepNetworks)
+        {
+            try
+            {
+                if (keepNetworks) Config.SaveKeepingNetworks();
+                else Config.Save();
+                configStamp = Paths.Stamp(Paths.Config);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Notice = Lang.F("err.save", ex.Message);
+                NoticeIsError = true;
+                Raise();
+                return false;
+            }
         }
 
         public void Save(bool reload)
         {
-            try
-            {
-                Config.Save();
-            }
-            catch (Exception ex)
-            {
-                Notice = "Ayarlar kaydedilemedi: " + ex.Message;
-                NoticeIsError = true;
-                Raise();
-                return;
-            }
+            if (!Store(true)) return;
             if (reload && Runtime.Running)
             {
-                Work("Ayarlar uygulanıyor…", delegate { Runtime.Apply(Config); }, "Ayarlar uygulandı.");
+                Work(Lang.T("busy.apply"), delegate { Runtime.Apply(Config); }, Lang.T("done.apply"));
             }
             else
             {
@@ -199,15 +307,44 @@ namespace EclipseConnection
             }
         }
 
+        public void ChooseStrategy(string id)
+        {
+            Config.Strategy = id;
+            Config.StrategyNet = "";
+            Notice = "";
+            Save(true);
+        }
+
+        public void ForgetNetworks()
+        {
+            Config.Networks.Clear();
+            Config.StrategyNet = "";
+            if (!Store(false)) return;
+            Notice = Lang.T("done.forget");
+            NoticeIsError = false;
+            if (Runtime.Running) Work(Lang.T("busy.apply"), delegate { Runtime.Apply(Config); }, Lang.T("done.forget"));
+            else Raise();
+        }
+
+        public void SetLanguage(string code)
+        {
+            Config.Language = Lang.Normalize(code);
+            Lang.Apply(Config.Language);
+            Store(true);
+            ThreadPool.QueueUserWorkItem(delegate { Runtime.LanguageChanged(); });
+            EventHandler h = LanguageChanged;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
         public void SetAutostart(bool on)
         {
-            Work(on ? "Başlangıca ekleniyor…" : "Başlangıçtan kaldırılıyor…", delegate
+            Work(on ? Lang.T("busy.autoon") : Lang.T("busy.autooff"), delegate
             {
                 if (on) Autostart.Enable();
                 else Autostart.Disable();
                 bool now = Autostart.Enabled();
                 Post(delegate { AutostartOn = now; });
-            }, on ? "Eclipse Connection oturum açılışında başlayacak." : "Başlangıç görevi kaldırıldı.");
+            }, on ? Lang.T("done.autoon") : Lang.T("done.autooff"));
         }
 
         public void SetService(bool on)
@@ -215,15 +352,15 @@ namespace EclipseConnection
             bool wasRunning = Runtime.Running;
             if (on)
             {
-                Work("Servis kuruluyor…", delegate
+                Work(Lang.T("busy.svcon"), delegate
                 {
-                    Config.Save();
+                    Config.SaveKeepingNetworks();
                     Runtime.InstallService();
-                }, "Servis kuruldu. Koruma Windows açılışında kendiliğinden başlar.");
+                }, Lang.T("done.svcon"));
             }
             else
             {
-                Work("Servis kaldırılıyor…", delegate { Runtime.RemoveService(Config, wasRunning); }, "Servis kaldırıldı.");
+                Work(Lang.T("busy.svcoff"), delegate { Runtime.RemoveService(Config, wasRunning); }, Lang.T("done.svcoff"));
             }
         }
 
@@ -232,7 +369,7 @@ namespace EclipseConnection
             if (Busy || Blocked()) return;
             Busy = true;
             Testing = true;
-            BusyText = "Test hazırlanıyor…";
+            BusyText = Lang.T("busy.testprep");
             Notice = "";
             NoticeIsError = false;
             Raise();
@@ -274,15 +411,17 @@ namespace EclipseConnection
                 Config.Tests = report.Records;
                 Config.Best = report.Best;
                 Config.Baseline = report.Baseline;
-                Config.Tested = DateTime.Now.ToString("dd.MM.yyyy HH:mm");
+                Config.Tested = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
                 if (report.Best.Length > 0)
                 {
                     Config.Strategy = report.Best;
+                    Config.StrategyNet = "";
                     start = true;
                 }
                 try
                 {
-                    Config.Save();
+                    Config.SaveKeepingNetworks();
+                    configStamp = Paths.Stamp(Paths.Config);
                 }
                 catch (Exception)
                 {
@@ -295,26 +434,142 @@ namespace EclipseConnection
             }
             else if (report != null && report.Best.Length > 0)
             {
-                Notice = "En iyi yöntem: " + Strategy.Find(report.Best, Config).Name + ".";
-                if (report.Baseline) Notice += " Not: Bu bağlantıda Discord engeli algılanmadı.";
+                Notice = Lang.F("done.best", Strategy.Find(report.Best, Config).Name);
+                if (report.Baseline) Notice += " " + Lang.T("done.baseline");
                 NoticeIsError = false;
             }
             else
             {
-                Notice = "Hiçbir yöntem bağlantı kuramadı. Sağlayıcı veya DNS seçimini değiştirip tekrar deneyin.";
+                Notice = Lang.T("done.nomethod");
                 NoticeIsError = true;
             }
             Log.Write(Notice);
             Raise();
             if (start)
             {
-                Work("Koruma açılıyor…", delegate { Runtime.Start(Config); }, Notice, NoticeIsError);
+                Work(Lang.T("busy.starting"), delegate { Runtime.Start(Config); }, Notice, NoticeIsError);
             }
             else
             {
                 RefreshStatus();
                 Raise();
             }
+        }
+
+        public bool StartReport(Action<string> progress, Action<string, string> done)
+        {
+            if (Busy || Blocked()) return false;
+            Busy = true;
+            Reporting = true;
+            cancelReport = false;
+            BusyText = Lang.T("rep.p.start");
+            Notice = "";
+            NoticeIsError = false;
+            Raise();
+            AppConfig snapshot = Config.Clone();
+            StatusSnapshot last = Status;
+            bool service = Runtime.ServiceMode;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool resume = false;
+                string text = null;
+                string error = null;
+                try
+                {
+                    resume = Runtime.PauseForTest();
+                    text = ConnectionReport.Build(snapshot, service, last, delegate(string message)
+                    {
+                        Post(delegate
+                        {
+                            BusyText = message;
+                            Raise();
+                            progress(message);
+                        });
+                    }, delegate { return cancelReport; });
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+                if (resume)
+                {
+                    try
+                    {
+                        Runtime.Start(snapshot);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (error == null) error = ex.Message;
+                    }
+                }
+                RefreshStatus();
+                Post(delegate
+                {
+                    Busy = false;
+                    Reporting = false;
+                    BusyText = "";
+                    Notify();
+                    Raise();
+                    done(text, error);
+                });
+            });
+            return true;
+        }
+
+        public void CancelReport()
+        {
+            cancelReport = true;
+        }
+
+        public void CheckUpdates(bool manual)
+        {
+            if (CheckingUpdate) return;
+            CheckingUpdate = true;
+            if (manual)
+            {
+                Notice = Lang.T("upd.checking");
+                NoticeIsError = false;
+            }
+            Raise();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                UpdateInfo info = Updater.Check();
+                Post(delegate
+                {
+                    CheckingUpdate = false;
+                    Update = info;
+                    if (info.Ok)
+                    {
+                        Config.UpdateLast = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
+                        Config.UpdateLatest = info.Latest;
+                        Store(true);
+                    }
+                    if (info.Ok && info.Newer)
+                    {
+                        Notice = Lang.F("upd.available", info.Latest);
+                        NoticeIsError = false;
+                        Alert(Notice, false);
+                    }
+                    else if (manual)
+                    {
+                        Notice = info.Ok ? Lang.F("upd.latest", Program.Version) : Lang.F("upd.error", info.Error);
+                        NoticeIsError = !info.Ok;
+                    }
+                    Raise();
+                });
+            });
+        }
+
+        public void AutoUpdateTick()
+        {
+            if (!Config.UpdateCheck || CheckingUpdate) return;
+            DateTime last;
+            if (DateTime.TryParseExact(Config.UpdateLast, "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out last) && DateTime.UtcNow - last < TimeSpan.FromHours(23))
+            {
+                return;
+            }
+            CheckUpdates(false);
         }
 
         public void OpenDataFolder()

@@ -16,15 +16,21 @@ namespace EclipseConnection
         readonly Controller ctl;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
-        readonly ToolStripMenuItem toggleItem = new ToolStripMenuItem("Korumayı aç");
-        readonly ToolStripMenuItem testItem = new ToolStripMenuItem("En iyi yöntemi bul");
+        readonly ToolStripMenuItem openItem = new ToolStripMenuItem();
+        readonly ToolStripMenuItem toggleItem = new ToolStripMenuItem();
+        readonly ToolStripMenuItem testItem = new ToolStripMenuItem();
+        readonly ToolStripMenuItem exitItem = new ToolStripMenuItem();
         readonly Icon iconOn;
         readonly Icon iconOff;
         readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
+        readonly System.Windows.Forms.Timer updates = new System.Windows.Forms.Timer();
         readonly RegisteredWaitHandle showWait;
         MainForm form;
         bool exiting;
+        bool rebuilding;
+        bool updateBalloon;
         int shown = -1;
+        int alertShown;
         string lastError = "";
 
         public TrayApp(bool autostart, EventWaitHandle showEvent)
@@ -42,13 +48,26 @@ namespace EclipseConnection
             {
                 if (e.Button == MouseButtons.Left) ShowPanel();
             };
-            tray.BalloonTipClicked += delegate { ShowPanel(); };
+            tray.BalloonTipClicked += delegate
+            {
+                if (updateBalloon) Updater.OpenPage();
+                else ShowPanel();
+            };
             ctl.Changed += delegate { SyncTray(); };
+            ctl.LanguageChanged += delegate { Post(ApplyLanguage); };
+            alertShown = ctl.AlertId;
             SyncTray();
             tray.Visible = true;
             poll.Interval = SlowPoll;
             poll.Tick += delegate { ctl.Poll(PanelVisible); };
             poll.Start();
+            updates.Interval = 15000;
+            updates.Tick += delegate
+            {
+                updates.Interval = 3600000;
+                ctl.AutoUpdateTick();
+            };
+            updates.Start();
             showWait = ThreadPool.RegisterWaitForSingleObject(showEvent, delegate { Post(ShowPanel); }, null, Timeout.Infinite, false);
             if (!(autostart && ctl.Config.StartHidden)) ShowPanel();
             if (ctl.Config.AutoConnect && !ctl.Runtime.ServiceMode) ctl.Start();
@@ -66,28 +85,58 @@ namespace EclipseConnection
             menu.ShowImageMargin = false;
             menu.ShowCheckMargin = false;
             menu.Font = Theme.Font(9.5f, false);
-            ToolStripMenuItem open = new ToolStripMenuItem("Paneli aç");
-            open.Font = Theme.Font(9.5f, true);
-            open.Click += delegate { ShowPanel(); };
+            openItem.Font = Theme.Font(9.5f, true);
+            openItem.Click += delegate { ShowPanel(); };
             toggleItem.Click += delegate { ctl.Toggle(); };
             testItem.Click += delegate
             {
                 ShowPanel();
                 ctl.AutoTest();
             };
-            ToolStripMenuItem exit = new ToolStripMenuItem("Çıkış");
-            exit.Click += delegate { ExitApp(); };
-            menu.Items.AddRange(new ToolStripItem[] { open, toggleItem, testItem, new ToolStripSeparator(), exit });
+            exitItem.Click += delegate { ExitApp(); };
+            menu.Items.AddRange(new ToolStripItem[] { openItem, toggleItem, testItem, new ToolStripSeparator(), exitItem });
             foreach (ToolStripItem item in menu.Items)
             {
                 if (item is ToolStripMenuItem) item.Padding = new Padding(Theme.S(6), Theme.S(4), Theme.S(10), Theme.S(4));
             }
             menu.Opening += delegate
             {
-                toggleItem.Text = ctl.Status.Running ? "Korumayı kapat" : "Korumayı aç";
+                toggleItem.Text = Lang.T(ctl.Status.Running ? "tray.off" : "tray.on");
                 toggleItem.Enabled = !ctl.Busy;
                 testItem.Enabled = !ctl.Busy;
             };
+            MenuTexts();
+        }
+
+        void MenuTexts()
+        {
+            openItem.Text = Lang.T("tray.open");
+            toggleItem.Text = Lang.T(ctl.Status.Running ? "tray.off" : "tray.on");
+            testItem.Text = Lang.T("tray.test");
+            exitItem.Text = Lang.T("tray.exit");
+        }
+
+        void ApplyLanguage()
+        {
+            MenuTexts();
+            shown = -1;
+            SyncTray();
+            if (form == null || form.IsDisposed) return;
+            int page = form.Page;
+            Point location = form.Location;
+            bool visible = form.Visible;
+            rebuilding = true;
+            form.Close();
+            rebuilding = false;
+            form = new MainForm(ctl, page);
+            form.FormClosed += OnPanelClosed;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = location;
+            if (visible)
+            {
+                form.Show();
+                form.Activate();
+            }
         }
 
         void Post(MethodInvoker action)
@@ -101,20 +150,36 @@ namespace EclipseConnection
             }
         }
 
+        void Balloon(string text, ToolTipIcon icon, bool update)
+        {
+            updateBalloon = update;
+            tray.ShowBalloonTip(6000, "Eclipse Connection", text, icon);
+        }
+
         void SyncTray()
         {
             if (exiting) return;
-            int state = ctl.Busy ? 2 : ctl.Status.Running ? 1 : 0;
+            int state = ctl.Busy || ctl.Status.Healing ? 2 : ctl.Status.Running ? 1 : 0;
             if (state != shown)
             {
                 shown = state;
                 tray.Icon = state == 1 ? iconOn : iconOff;
-                tray.Text = state == 1 ? "Eclipse Connection · Koruma açık" : state == 2 ? "Eclipse Connection · Bekleyin" : "Eclipse Connection · Koruma kapalı";
+                tray.Text = "Eclipse Connection · " + Lang.T(state == 1 ? "tray.state.on" : state == 2 ? "tray.state.wait" : "tray.state.off");
             }
             string error = ctl.NoticeIsError ? ctl.Notice : "";
+            if (ctl.AlertId != alertShown)
+            {
+                alertShown = ctl.AlertId;
+                if (!PanelVisible && ctl.AlertText.Length > 0)
+                {
+                    bool update = !ctl.AlertIsError && ctl.UpdateAvailable.Length > 0 && ctl.AlertText == ctl.Notice && ctl.Notice.IndexOf(ctl.UpdateAvailable, StringComparison.Ordinal) >= 0;
+                    Balloon(ctl.AlertText, ctl.AlertIsError ? ToolTipIcon.Warning : ToolTipIcon.Info, update);
+                    if (ctl.AlertIsError) lastError = ctl.AlertText;
+                }
+            }
             if (error.Length > 0 && error != lastError && !PanelVisible)
             {
-                tray.ShowBalloonTip(6000, "Eclipse Connection", error, ToolTipIcon.Warning);
+                Balloon(error, ToolTipIcon.Warning, false);
             }
             lastError = error;
         }
@@ -124,7 +189,7 @@ namespace EclipseConnection
             if (exiting) return;
             if (form == null || form.IsDisposed)
             {
-                form = new MainForm(ctl);
+                form = new MainForm(ctl, 0);
                 form.FormClosed += OnPanelClosed;
                 form.Show();
             }
@@ -141,6 +206,7 @@ namespace EclipseConnection
 
         void OnPanelClosed(object sender, FormClosedEventArgs e)
         {
+            if (rebuilding) return;
             if (sender == form) form = null;
             poll.Interval = SlowPoll;
             if (exiting) return;
@@ -148,7 +214,7 @@ namespace EclipseConnection
             {
                 ctl.Config.TrayHintShown = true;
                 ctl.Save(false);
-                tray.ShowBalloonTip(5000, "Eclipse Connection", "Tepside çalışmaya devam ediyor. Çıkmak için simgeye sağ tıklayın.", ToolTipIcon.Info);
+                Balloon(Lang.T("tray.hint"), ToolTipIcon.Info, false);
             }
             Post(Win32.TrimMemory);
         }
@@ -158,6 +224,7 @@ namespace EclipseConnection
             if (exiting) return;
             exiting = true;
             poll.Stop();
+            updates.Stop();
             if (form != null && !form.IsDisposed) form.Close();
             tray.Visible = false;
             try
@@ -166,7 +233,7 @@ namespace EclipseConnection
             }
             catch (Exception ex)
             {
-                Log.Write("Kapanışta hata: " + ex.Message);
+                Log.Write(Lang.F("log.exit", ex.Message));
             }
             ExitThread();
         }
@@ -176,6 +243,8 @@ namespace EclipseConnection
             exiting = true;
             poll.Stop();
             poll.Dispose();
+            updates.Stop();
+            updates.Dispose();
             if (showWait != null) showWait.Unregister(null);
             tray.Visible = false;
             tray.Dispose();

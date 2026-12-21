@@ -5,7 +5,7 @@ namespace EclipseConnection
     internal sealed class Runtime
     {
         readonly object gate = new object();
-        Engine engine;
+        readonly EngineHost host = new EngineHost();
         string lastError = "";
         bool serviceMode;
 
@@ -29,8 +29,7 @@ namespace EclipseConnection
             get
             {
                 if (serviceMode) return ServiceTools.Running();
-                Engine e = engine;
-                return e != null && e.Running;
+                return host.Running;
             }
         }
 
@@ -47,16 +46,13 @@ namespace EclipseConnection
                         else ServiceTools.Start();
                         return;
                     }
-                    if (engine != null && engine.Running) return;
-                    Engine e = new Engine(cfg, false);
-                    e.Start();
-                    engine = e;
-                    Log.Write("Koruma açıldı: " + e.Active.Name + ", " + e.TargetCount + " program kuralı.");
+                    if (host.Active) return;
+                    host.Start(cfg);
                 }
                 catch (Exception ex)
                 {
                     lastError = ex.Message;
-                    Log.Write("Koruma açılamadı: " + ex.Message);
+                    Log.Write(Lang.F("log.startfail", ex.Message));
                     throw;
                 }
             }
@@ -71,12 +67,7 @@ namespace EclipseConnection
                     ServiceTools.Stop();
                     return;
                 }
-                if (engine != null)
-                {
-                    engine.Stop();
-                    engine = null;
-                    Log.Write("Koruma kapatıldı.");
-                }
+                host.Stop(true);
             }
         }
 
@@ -89,11 +80,24 @@ namespace EclipseConnection
                     ServiceTools.Command(EclipseService.CommandReload);
                     return;
                 }
-                if (engine == null || !engine.Running) return;
-                engine.Stop();
-                engine = null;
+                if (!host.Active) return;
+                lastError = "";
+                try
+                {
+                    host.Start(cfg);
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex.Message;
+                    Log.Write(Lang.F("log.startfail", ex.Message));
+                    throw;
+                }
             }
-            Start(cfg);
+        }
+
+        public void LanguageChanged()
+        {
+            if (serviceMode) ServiceTools.Command(EclipseService.CommandLanguage);
         }
 
         public StatusSnapshot Snapshot()
@@ -109,10 +113,15 @@ namespace EclipseConnection
                 }
                 StatusSnapshot s = StatusSnapshot.Load();
                 s.Running = alive && s.Running;
-                if (!alive) s.Error = "";
+                if (!alive)
+                {
+                    s.Error = "";
+                    s.Healing = false;
+                    s.Lan = false;
+                }
                 return s;
             }
-            return StatusSnapshot.From(engine, lastError);
+            return host.Snapshot(lastError);
         }
 
         public void InstallService()
@@ -120,14 +129,10 @@ namespace EclipseConnection
             Paths.RequireProtectedLocation();
             lock (gate)
             {
-                if (engine != null)
-                {
-                    engine.Stop();
-                    engine = null;
-                }
+                host.Stop(false);
                 ServiceTools.Install();
                 serviceMode = true;
-                Log.Write("Windows servisi kuruldu ve başlatıldı.");
+                Log.Write(Lang.T("log.svcinstalled"));
             }
         }
 
@@ -137,7 +142,7 @@ namespace EclipseConnection
             {
                 ServiceTools.Uninstall();
                 serviceMode = false;
-                Log.Write("Windows servisi kaldırıldı.");
+                Log.Write(Lang.T("log.svcremoved"));
             }
             if (restartLocally) Start(cfg);
         }
@@ -152,10 +157,9 @@ namespace EclipseConnection
                     if (was) ServiceTools.Stop();
                     return was;
                 }
-                if (engine == null) return false;
-                engine.Stop();
-                engine = null;
-                return true;
+                bool active = host.Active;
+                host.Stop(false);
+                return active;
             }
         }
 
@@ -163,11 +167,7 @@ namespace EclipseConnection
         {
             lock (gate)
             {
-                if (!serviceMode && engine != null)
-                {
-                    engine.Stop();
-                    engine = null;
-                }
+                if (!serviceMode) host.Stop(true);
             }
         }
     }
