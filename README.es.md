@@ -27,7 +27,7 @@
 - **Consume poco.** Los hilos duermen hasta que llega un paquete. Al cerrar el panel se libera su memoria y solo queda el icono de la bandeja.
 - **Ajustado a tu proveedor.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet y otros tienen su propio orden recomendado. Una prueba de un clic encuentra el método que realmente funciona en tu línea y lo selecciona.
 - **Se repara solo.** Si las conexiones empiezan a fallar, la aplicación encuentra por sí misma un método que funcione y recuerda el mejor para cada red que uses.
-- **Comparte con tu casa.** Los teléfonos y tabletas de la misma Wi-Fi pueden acceder a Discord a través de tu PC.
+- **Comparte con tu casa.** Los teléfonos, tabletas y otros dispositivos de tu red doméstica pueden acceder a Discord a través de tu PC, aunque el PC sea un equipo de sobremesa conectado por cable Ethernet.
 - **Instalación en un clic.** `Kur.bat` descarga, verifica e instala .NET Framework (si falta) y el controlador WinDivert.
 - **Totalmente de código abierto.** Licencia MIT, sin bibliotecas de terceros.
 
@@ -85,14 +85,16 @@ Con **Ajustes → Red → Compartir en red doméstica** activado y la protecció
 2. Para los dominios de destino (como `discord.com`) el PC responde con su propia dirección; cualquier otro nombre se resuelve con DNS seguro y se responde con normalidad.
 3. El teléfono se conecta al PC por el puerto 443. El PC solo lee el nombre del servidor, se conecta al servidor real, aplica la evasión DPI a esa conexión y después transmite los datos cifrados sin mirarlos.
 
+El PC no necesita Wi-Fi ni crea una red Wi-Fi propia. Tu módem o router ya une sus puertos de cable y su Wi-Fi en una sola red doméstica, así que un PC de sobremesa conectado al módem con un cable Ethernet puede dar servicio a un teléfono conectado a la Wi-Fi del módem. Cualquier combinación funciona: PC por cable o Wi-Fi, dispositivos por Wi-Fi o cable.
+
 Cómo conectar un dispositivo:
 
-1. Conéctalo a la misma Wi-Fi que el PC.
-2. Pon como DNS la dirección del PC que muestra la aplicación (Android: **Wi-Fi → Ajustes de IP → Estática → DNS 1**; iPhone: **Wi-Fi → (i) → Configurar DNS → Manual**). Para cubrir todos los dispositivos a la vez, escribe la dirección del PC como servidor DNS en los ajustes DHCP del router.
+1. Conéctalo al mismo módem o router que el PC, por Wi-Fi o por cable (no a la red de invitados).
+2. Pon como DNS la dirección del PC que muestra la aplicación (Android: **Wi-Fi → Ajustes de IP → Estática → DNS 1**; iPhone: **Wi-Fi → (i) → Configurar DNS → Manual**; otro PC o una consola: sus ajustes IPv4 / DNS). Para cubrir todos los dispositivos a la vez, escribe la dirección del PC como servidor DNS en los ajustes DHCP del router.
 3. Desactiva el DNS privado (Android) y cualquier VPN en el dispositivo.
 4. Cierra la aplicación por completo y vuelve a abrirla.
 
-Notas: el PC debe seguir encendido y con la protección activa. Solo las conexiones a las aplicaciones de tu lista pasan por el PC; todo lo demás se conecta directamente. Es posible que el chat de voz no funcione en otros dispositivos. Windows debe considerar la red como **Privada** (la regla del firewall se limita a redes privadas y a la subred local); la aplicación te avisa si es **Pública**. Dar al PC una dirección fija (reserva DHCP en el router) mantiene la configuración tras los reinicios.
+Notas: el PC debe seguir encendido y con la protección activa. Solo las conexiones a las aplicaciones de tu lista pasan por el PC; todo lo demás se conecta directamente. Es posible que el chat de voz no funcione en otros dispositivos. Windows debe considerar la red como **Privada** (la regla del firewall se limita a redes privadas y a la subred local); la aplicación te avisa si es **Pública**. Para cambiarla: **Configuración → Red e Internet → Ethernet → Tipo de perfil de red → Red privada** (en Wi-Fi: **Wi-Fi → tu red → Tipo de perfil de red**). Dar al PC una dirección fija (reserva DHCP en el router) mantiene la configuración tras los reinicios.
 
 ### Informe de conexión
 
@@ -276,7 +278,10 @@ No. El tráfico no pasa por ningún otro servidor. Solo se procesa el primer paq
 Activa **Ajustes → Protección de voz**.
 
 **Mi teléfono no se conecta mediante la función de compartir con la red doméstica.**
-Comprueba que la aplicación muestra la dirección del PC en verde, que Windows considera la red como **Privada**, que el DNS del teléfono es exactamente esa dirección y que el DNS privado y la VPN están desactivados en el teléfono. Algunos routers aíslan entre sí a los clientes Wi-Fi ("aislamiento AP" o "red de invitados"); ahí no puede funcionar.
+Comprueba que la aplicación muestra la dirección del PC en verde, que Windows considera la red como **Privada**, que el DNS del teléfono es exactamente esa dirección y que el DNS privado y la VPN están desactivados en el teléfono. Algunos routers aíslan entre sí a los clientes Wi-Fi ("aislamiento AP" o "red de invitados") o separan en redes distintas los dispositivos Wi-Fi y los de cable; ahí no puede funcionar.
+
+**Mi PC no tiene Wi-Fi (un sobremesa con cable). ¿Puede compartir?**
+Sí. El PC nunca emite Wi-Fi; eso lo hace el módem. Conecta el PC al módem o router con un cable Ethernet, conecta el teléfono a la Wi-Fi del módem y sigue los pasos anteriores. La única configuración que no funciona es la de un PC que marca la conexión a Internet él mismo (conexión PPPoE en el PC con el módem en modo puente): entonces no hay red doméstica entre el PC y los demás dispositivos, y la aplicación muestra "No hay red doméstica".
 
 **Ningún método funciona.**
 Cambia el proveedor de **DNS seguro**, repite la prueba y después genera un **informe de conexión**: su resumen indica si el bloqueo es a nivel de DNS, SNI o IP. Un bloqueo por IP no se puede resolver modificando paquetes localmente; hace falta una VPN.

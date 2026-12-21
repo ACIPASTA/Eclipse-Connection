@@ -27,7 +27,7 @@
 - **Light on resources.** Worker threads sleep until a packet arrives. Closing the panel frees its memory and leaves only the tray icon.
 - **Tuned to your provider.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet and others have their own recommended order. A one-click test finds the method that really works on your line and selects it.
 - **Heals itself.** If connections start failing, the app finds a working method on its own and remembers the best one for every network you use.
-- **Shares with your home.** Phones and tablets on the same Wi-Fi can reach Discord through your PC.
+- **Shares with your home.** Phones, tablets and other devices on your home network can reach Discord through your PC, even when the PC itself is a desktop on an Ethernet cable.
 - **One-click setup.** `Kur.bat` downloads, verifies and installs a missing .NET Framework and the WinDivert driver.
 - **Fully open source.** MIT licensed, no third-party libraries.
 
@@ -85,14 +85,16 @@ When **Settings → Network → Home network sharing** is on and protection is r
 2. For target domains (such as `discord.com`) the PC answers with its own address; every other name is resolved over secure DNS and answered normally.
 3. The phone connects to the PC on port 443. The PC reads only the server name, connects to the real server, applies the DPI bypass to that connection and then relays the encrypted data without looking at it.
 
+The PC does not need Wi-Fi and does not create a Wi-Fi network of its own. Your modem or router already joins its cable ports and its Wi-Fi into one home network, so a desktop plugged into the modem with an Ethernet cable can serve a phone that is on the modem's Wi-Fi. Any mix works: PC on cable or Wi-Fi, devices on Wi-Fi or cable.
+
 How to connect a device:
 
-1. Connect it to the same Wi-Fi as the PC.
-2. Set its DNS to the PC's address shown in the app (Android: **Wi-Fi → IP settings → Static → DNS 1**; iPhone: **Wi-Fi → (i) → Configure DNS → Manual**). To cover every device at once, enter the PC's address as the DNS server in your router's DHCP settings.
+1. Connect it to the same modem or router as the PC, by Wi-Fi or by cable (not the guest network).
+2. Set its DNS to the PC's address shown in the app (Android: **Wi-Fi → IP settings → Static → DNS 1**; iPhone: **Wi-Fi → (i) → Configure DNS → Manual**; another PC or a console: its IPv4 / DNS settings). To cover every device at once, enter the PC's address as the DNS server in your router's DHCP settings.
 3. Turn off Private DNS (Android) and any VPN on the device.
 4. Fully close and reopen the app.
 
-Notes: the PC must stay on with protection enabled. Only connections to the apps in your list go through the PC; everything else connects directly. Voice chat may not work on other devices. Windows must treat the network as **Private** (the firewall rule is limited to private networks and the local subnet); the app warns you if it is **Public**. Giving the PC a fixed address (DHCP reservation in the router) keeps the setup working after restarts.
+Notes: the PC must stay on with protection enabled. Only connections to the apps in your list go through the PC; everything else connects directly. Voice chat may not work on other devices. Windows must treat the network as **Private** (the firewall rule is limited to private networks and the local subnet); the app warns you if it is **Public**. To change it: **Settings → Network & internet → Ethernet → Network profile type → Private network** (on Wi-Fi: **Wi-Fi → your network → Network profile type**). Giving the PC a fixed address (DHCP reservation in the router) keeps the setup working after restarts.
 
 ### Connection report
 
@@ -276,7 +278,10 @@ No. Traffic is not routed through any other server. Only the first packet of a c
 Turn on **Settings → Voice connection guard**.
 
 **My phone can't connect through home network sharing.**
-Check that the app shows the PC's address in green, that Windows treats the network as **Private**, that the phone's DNS is exactly that address and that Private DNS / VPN are off on the phone. Some routers isolate Wi-Fi clients from each other ("AP isolation" or "guest network"); sharing can't work there.
+Check that the app shows the PC's address in green, that Windows treats the network as **Private**, that the phone's DNS is exactly that address and that Private DNS / VPN are off on the phone. Some routers isolate Wi-Fi clients from each other ("AP isolation" or "guest network") or put Wi-Fi and cable devices in separate networks; sharing can't work there.
+
+**My PC has no Wi-Fi (a desktop on a cable). Can it share?**
+Yes. The PC never broadcasts Wi-Fi itself; the modem does. Plug the PC into the modem or router with an Ethernet cable, connect the phone to the modem's Wi-Fi and follow the steps above. The only setup that can't work is a PC that dials the internet itself (a PPPoE connection on the PC with the modem in bridge mode): then there is no home network between the PC and other devices, and the app shows "No home network found".
 
 **No method works.**
 Change the **Secure DNS** provider and run the test again, then create a **connection report**: its summary shows whether the block is at the DNS, SNI or IP level. An IP-level block can't be solved by local packet shaping; it needs a VPN.

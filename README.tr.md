@@ -27,7 +27,7 @@
 - **Kaynak tüketmez.** İş parçacıkları paket gelene kadar uyur. Panel kapatıldığında bellek serbest bırakılır, geriye yalnızca tepsi simgesi kalır.
 - **Sağlayıcına göre ayarlanır.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet ve diğerleri için öneri sırası vardır. Tek tıklık otomatik test, bağlantında gerçekten çalışan yöntemi bulur ve seçer.
 - **Kendi kendini onarır.** Bağlantılar başarısız olmaya başlarsa çalışan yöntemi kendisi bulur ve kullandığın her ağ için en iyisini hatırlar.
-- **Evinle paylaşır.** Aynı Wi-Fi'daki telefon ve tabletler Discord'a bilgisayarın üzerinden erişebilir.
+- **Evinle paylaşır.** Ev ağındaki telefon, tablet ve diğer cihazlar Discord'a bilgisayarın üzerinden erişebilir; bilgisayar Ethernet kablosuyla bağlı, Wi-Fi'ı olmayan bir masaüstü olsa bile.
 - **Tek tıkla kurulur.** `Kur.bat` eksik .NET Framework'ü ve WinDivert sürücüsünü indirir, doğrular ve kurar.
 - **Tamamen açık kaynaktır.** Kod MIT lisanslıdır, harici kütüphane kullanılmaz.
 
@@ -85,14 +85,16 @@ Her ağ, Windows ağ listesinden (ya da modemin donanım adresinden) tanınır v
 2. Hedef alan adları (örneğin `discord.com`) için bilgisayar kendi adresini döner; diğer tüm adlar güvenli DNS ile çözülüp olduğu gibi yanıtlanır.
 3. Telefon bilgisayarın 443 numaralı portuna bağlanır. Bilgisayar yalnızca sunucu adını okur, gerçek sunucuya bağlanır, bu bağlantıya DPI atlatmayı uygular ve ardından şifreli veriyi içine bakmadan aktarır.
 
+Bilgisayarın Wi-Fi'ı olması gerekmez; bilgisayar kendi Wi-Fi ağını da yayınlamaz. Modem, kablo girişlerini ve Wi-Fi'ını zaten tek bir ev ağında birleştirir. Bu yüzden modeme Ethernet kablosuyla bağlı bir masaüstü, modemin Wi-Fi'ına bağlı bir telefona hizmet verebilir. Her kombinasyon çalışır: bilgisayar kabloyla ya da Wi-Fi ile, cihazlar Wi-Fi ile ya da kabloyla.
+
 Bir cihazı bağlamak için:
 
-1. Bilgisayarla aynı Wi-Fi ağına bağla.
-2. Cihazın DNS'ini uygulamada gösterilen bilgisayar adresi yap (Android: **Wi-Fi → IP ayarları → Statik → DNS 1**; iPhone: **Wi-Fi → (i) → DNS'i Yapılandır → Elle**). Tüm cihazlar için tek seferde ayarlamak istersen modemin DHCP ayarlarında DNS sunucusu olarak bilgisayarın adresini gir.
+1. Cihazı bilgisayarın bağlı olduğu modeme Wi-Fi ya da kabloyla bağla (misafir ağı olmasın).
+2. Cihazın DNS'ini uygulamada gösterilen bilgisayar adresi yap (Android: **Wi-Fi → IP ayarları → Statik → DNS 1**; iPhone: **Wi-Fi → (i) → DNS'i Yapılandır → Elle**; başka bir bilgisayar veya konsol: IPv4 / DNS ayarları). Tüm cihazlar için tek seferde ayarlamak istersen modemin DHCP ayarlarında DNS sunucusu olarak bilgisayarın adresini gir.
 3. Cihazda Özel DNS'i (Android) ve varsa VPN'i kapat.
 4. Uygulamayı tamamen kapatıp yeniden aç.
 
-Notlar: bilgisayar açık ve koruma etkin kalmalı. Yalnızca listendeki uygulamaların bağlantıları bilgisayardan geçer; geri kalan her şey doğrudan bağlanır. Sesli sohbet diğer cihazlarda çalışmayabilir. Windows ağı **Özel** olarak görmeli (güvenlik duvarı kuralı özel ağlar ve yerel alt ağ ile sınırlıdır); ağ **Ortak** ise uygulama uyarır. Modemden bilgisayara sabit adres (DHCP rezervasyonu) vermek, yeniden başlatmalardan sonra da kurulumun çalışmasını sağlar.
+Notlar: bilgisayar açık ve koruma etkin kalmalı. Yalnızca listendeki uygulamaların bağlantıları bilgisayardan geçer; geri kalan her şey doğrudan bağlanır. Sesli sohbet diğer cihazlarda çalışmayabilir. Windows ağı **Özel** olarak görmeli (güvenlik duvarı kuralı özel ağlar ve yerel alt ağ ile sınırlıdır); ağ **Ortak** ise uygulama uyarır. Değiştirmek için: **Ayarlar → Ağ ve İnternet → Ethernet → Ağ profili türü → Özel ağ** (Wi-Fi'da: **Wi-Fi → ağın → Ağ profili türü**). Modemden bilgisayara sabit adres (DHCP rezervasyonu) vermek, yeniden başlatmalardan sonra da kurulumun çalışmasını sağlar.
 
 ### Bağlantı raporu
 
@@ -276,7 +278,10 @@ Hayır. Trafik başka bir sunucuya yönlendirilmez. Yalnızca bağlantı kurulur
 **Ayarlar → Ses bağlantısı koruması**'nı aç.
 
 **Telefonum ev ağı paylaşımıyla bağlanamıyor.**
-Uygulamanın bilgisayar adresini yeşil gösterdiğini, Windows'un ağı **Özel** olarak gördüğünü, telefonun DNS'inin tam olarak bu adres olduğunu ve telefonda Özel DNS / VPN'in kapalı olduğunu kontrol et. Bazı modemler Wi-Fi istemcilerini birbirinden yalıtır ("AP isolation" veya "misafir ağı"); bu durumda paylaşım çalışamaz.
+Uygulamanın bilgisayar adresini yeşil gösterdiğini, Windows'un ağı **Özel** olarak gördüğünü, telefonun DNS'inin tam olarak bu adres olduğunu ve telefonda Özel DNS / VPN'in kapalı olduğunu kontrol et. Bazı modemler Wi-Fi istemcilerini birbirinden yalıtır ("AP isolation" veya "misafir ağı") ya da Wi-Fi ve kablolu cihazları ayrı ağlara koyar; bu durumda paylaşım çalışamaz.
+
+**Bilgisayarımda Wi-Fi yok (kabloyla bağlı masaüstü). Paylaşım yapabilir mi?**
+Evet. Bilgisayar Wi-Fi yayını yapmaz, bunu modem yapar. Bilgisayarı modeme Ethernet kablosuyla tak, telefonu modemin Wi-Fi'ına bağla ve yukarıdaki adımları izle. Çalışmayan tek düzen, internete bilgisayarın kendisinin bağlandığı durumdur (modem köprü modunda, bilgisayarda PPPoE bağlantısı): o zaman bilgisayarla diğer cihazlar arasında bir ev ağı yoktur ve uygulama "Ev ağı bulunamadı" der.
 
 **Hiçbir yöntem çalışmıyor.**
 **Güvenli DNS** sağlayıcısını değiştirip testi tekrarla, ardından bir **bağlantı raporu** oluştur: özeti engelin DNS, SNI ya da IP düzeyinde olduğunu gösterir. IP düzeyindeki bir engel yerel paket düzenlemesiyle aşılamaz, VPN gerekir.
