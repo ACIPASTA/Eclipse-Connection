@@ -22,6 +22,13 @@ namespace EclipseConnection
         public bool Testing;
         public bool Reporting;
         public bool CheckingUpdate;
+        public bool Scanning;
+        public bool SpeedRunning;
+        public bool SpeedComparing;
+        public string SpeedNote = "";
+        public bool SpeedNoteIsError;
+        public SpeedState Speed = new SpeedState();
+        public readonly LatencyMonitor Latency = new LatencyMonitor();
         public string AlertText = "";
         public bool AlertIsError;
         public int AlertId;
@@ -32,7 +39,13 @@ namespace EclipseConnection
         long seenEvent;
         DateTime nextNetwork = DateTime.MinValue;
         volatile bool cancelReport;
+        volatile bool cancelTest;
+        volatile bool cancelSpeed;
+        bool pinging;
+        string pingNetwork = "";
 
+        public event EventHandler SpeedChanged;
+        public event EventHandler LatencyChanged;
         public event EventHandler Changed;
         public event EventHandler LanguageChanged;
 
@@ -364,11 +377,275 @@ namespace EclipseConnection
             }
         }
 
+        public void CancelTest()
+        {
+            cancelTest = true;
+        }
+
+        public void PingTick()
+        {
+            if (pinging) return;
+            string net = Network.Id ?? "";
+            if (net != pingNetwork)
+            {
+                pingNetwork = net;
+                Latency.Reset();
+            }
+            pinging = true;
+            string dns = Config.Dns;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try
+                {
+                    Latency.Measure(dns);
+                }
+                catch (Exception)
+                {
+                }
+                Post(delegate
+                {
+                    pinging = false;
+                    EventHandler h = LatencyChanged;
+                    if (h != null) h(this, EventArgs.Empty);
+                });
+            });
+        }
+
+        void RaiseSpeed()
+        {
+            EventHandler h = SpeedChanged;
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
+        public void CancelSpeed()
+        {
+            cancelSpeed = true;
+        }
+
+        public void ClearSpeeds()
+        {
+            Config.Speeds.Clear();
+            SpeedNote = "";
+            Store(true);
+            Raise();
+        }
+
+        public void StartSpeed(bool compare)
+        {
+            if (Busy || SpeedRunning) return;
+            bool on = Status.Running;
+            if (compare && !on)
+            {
+                SpeedNote = Lang.T("speed.needon");
+                SpeedNoteIsError = true;
+                Raise();
+                return;
+            }
+            SpeedRunning = true;
+            SpeedComparing = compare;
+            SpeedNote = compare ? Lang.T("speed.first") : "";
+            SpeedNoteIsError = false;
+            Speed = new SpeedState();
+            Speed.Stage = SpeedStage.Ping;
+            cancelSpeed = false;
+            if (compare)
+            {
+                Busy = true;
+                BusyText = Lang.T("speed.comparing");
+                Notice = "";
+                NoticeIsError = false;
+            }
+            Raise();
+            AppConfig snapshot = Config.Clone();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                SpeedRecord first = null;
+                SpeedRecord second = null;
+                string error = null;
+                bool resume = false;
+                Action<SpeedState> progress = delegate(SpeedState s)
+                {
+                    Post(delegate
+                    {
+                        if (!SpeedRunning) return;
+                        Speed = s;
+                        RaiseSpeed();
+                    });
+                };
+                try
+                {
+                    first = SpeedTest.Run(on, progress, delegate { return cancelSpeed; });
+                    if (compare)
+                    {
+                        resume = Runtime.PauseForTest();
+                        Post(delegate
+                        {
+                            SpeedNote = Lang.T("speed.second");
+                            Raise();
+                        });
+                        Thread.Sleep(500);
+                        second = SpeedTest.Run(false, progress, delegate { return cancelSpeed; });
+                    }
+                }
+                catch (SpeedCancelled)
+                {
+                    error = Lang.T("speed.cancelled");
+                }
+                catch (Exception ex)
+                {
+                    error = Lang.F("speed.failed", ex.Message);
+                }
+                if (resume)
+                {
+                    try
+                    {
+                        Runtime.Start(snapshot);
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex.Message;
+                    }
+                }
+                if (compare) RefreshStatus();
+                Post(delegate { FinishSpeed(first, second, error, compare); });
+            });
+        }
+
+        static string Change(double on, double off)
+        {
+            if (off <= 0) return "—";
+            int percent = (int)Math.Round((on - off) * 100 / off);
+            return Lang.F("fmt.percent", percent > 0 ? "+" : percent < 0 ? "−" : "", Math.Abs(percent));
+        }
+
+        internal static string Compare(SpeedRecord on, SpeedRecord off)
+        {
+            int ping = on.Ping - off.Ping;
+            string sign = ping > 0 ? "+" : ping < 0 ? "−" : "";
+            return Lang.F("speed.compared", Change(on.Down, off.Down), Change(on.Up, off.Up), sign + Math.Abs(ping).ToString(CultureInfo.InvariantCulture));
+        }
+
+        void FinishSpeed(SpeedRecord first, SpeedRecord second, string error, bool compare)
+        {
+            SpeedRunning = false;
+            SpeedComparing = false;
+            if (compare)
+            {
+                Busy = false;
+                BusyText = "";
+                Notify();
+            }
+            SpeedState last = new SpeedState();
+            SpeedRecord shown = first ?? second;
+            if (shown != null)
+            {
+                last.Down = shown.Down;
+                last.Up = shown.Up;
+                last.Ping = shown.Ping;
+                last.Jitter = shown.Jitter;
+                last.Server = shown.Server;
+            }
+            Speed = last;
+            if (second != null) Config.AddSpeed(second);
+            if (first != null) Config.AddSpeed(first);
+            SpeedNote = error ?? (first != null && second != null ? Compare(first, second) : "");
+            SpeedNoteIsError = error != null;
+            if (first != null || second != null) Store(true);
+            Raise();
+        }
+
+        public void DeepScan()
+        {
+            if (Busy || Blocked()) return;
+            Busy = true;
+            Testing = true;
+            Scanning = true;
+            cancelTest = false;
+            BusyText = Lang.T("busy.testprep");
+            Notice = "";
+            NoticeIsError = false;
+            Raise();
+            AppConfig snapshot = Config.Clone();
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                bool resume = false;
+                ScanReport report = null;
+                string error = null;
+                try
+                {
+                    resume = Runtime.PauseForTest();
+                    report = Prober.DeepScan(snapshot, delegate(string message)
+                    {
+                        Post(delegate
+                        {
+                            BusyText = message;
+                            Raise();
+                        });
+                    }, delegate { return cancelTest; });
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+                Post(delegate { FinishScan(report, error, resume); });
+            });
+        }
+
+        void FinishScan(ScanReport report, string error, bool resume)
+        {
+            Busy = false;
+            Testing = false;
+            Scanning = false;
+            BusyText = "";
+            bool start = resume;
+            if (error == null && report != null) error = report.Error;
+            if (error != null)
+            {
+                Notice = error;
+                NoticeIsError = true;
+            }
+            else if (report != null && report.Best != null)
+            {
+                Config.Custom = report.Best;
+                Config.Strategy = "custom";
+                Config.StrategyNet = "";
+                Config.Best = "custom";
+                Config.Tested = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+                Config.Tests.RemoveAll(delegate(TestRecord r) { return r.Id == "custom"; });
+                TestRecord record = new TestRecord();
+                record.Id = "custom";
+                record.Ok = true;
+                record.Ms = report.Ms;
+                Config.Tests.Add(record);
+                start = true;
+                Store(true);
+                Notice = Lang.F("scan.done", report.Works, report.Total, report.Best.Describe());
+                NoticeIsError = false;
+            }
+            else
+            {
+                Notice = Lang.T("scan.none");
+                NoticeIsError = true;
+            }
+            Log.Write(Notice);
+            Raise();
+            if (start)
+            {
+                Work(Lang.T("busy.starting"), delegate { Runtime.Start(Config); }, Notice, NoticeIsError);
+            }
+            else
+            {
+                RefreshStatus();
+                Raise();
+            }
+        }
+
         public void AutoTest()
         {
             if (Busy || Blocked()) return;
             Busy = true;
             Testing = true;
+            cancelTest = false;
             BusyText = Lang.T("busy.testprep");
             Notice = "";
             NoticeIsError = false;
@@ -389,7 +666,7 @@ namespace EclipseConnection
                             BusyText = message;
                             Raise();
                         });
-                    });
+                    }, delegate { return cancelTest; });
                 }
                 catch (Exception ex)
                 {
@@ -406,7 +683,7 @@ namespace EclipseConnection
             BusyText = "";
             bool start = resume;
             if (error == null && report != null && report.Error != null) error = report.Error;
-            if (report != null && report.Records.Count > 0)
+            if (report != null && report.Records.Count > 0 && error == null)
             {
                 Config.Tests = report.Records;
                 Config.Best = report.Best;

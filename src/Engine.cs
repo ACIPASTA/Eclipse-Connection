@@ -15,6 +15,14 @@ namespace EclipseConnection
         public long Dns;
         public long Quic;
         public long Voice;
+        public long Resets;
+    }
+
+    internal sealed class Outgoing
+    {
+        public byte[] Data;
+        public bool Fake;
+        public bool BadSum;
     }
 
     internal sealed class EngineException : Exception
@@ -31,6 +39,15 @@ namespace EclipseConnection
         const int FlowTimeout = 6;
         const string HealthFilter = "inbound and !loopback and tcp and ((tcp.Syn and tcp.Ack) or tcp.Rst or (tcp.PayloadLength > 5 and tcp.Payload[0] == 22 and tcp.Payload[5] == 2))";
         const string HopFilter = "inbound and !loopback and tcp.Syn and tcp.Ack";
+        internal const string GuardFilter = "inbound and !loopback and !impostor and tcp.Rst and (tcp.SrcPort == 443 or tcp.SrcPort == 80)";
+        const short GuardPriority = -500;
+        const int ForgedTtlGap = 3;
+
+        sealed class Flow
+        {
+            public long Stamp;
+            public bool Health;
+        }
 
         sealed class PendingDns
         {
@@ -50,8 +67,9 @@ namespace EclipseConnection
         readonly bool testMode;
         readonly bool watchHealth;
         readonly bool shareSelf;
+        readonly bool guardResets;
         readonly HashSet<string> selfTargets = new HashSet<string>(StringComparer.Ordinal);
-        readonly Dictionary<string, long> flows = new Dictionary<string, long>(StringComparer.Ordinal);
+        readonly Dictionary<string, Flow> flows = new Dictionary<string, Flow>(StringComparer.Ordinal);
         int failStreak;
         long succeeded;
         long failed;
@@ -62,12 +80,15 @@ namespace EclipseConnection
         readonly Dictionary<string, int> hops = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly Dictionary<string, List<PendingDns>> pending = new Dictionary<string, List<PendingDns>>(StringComparer.Ordinal);
         readonly byte[] fakeHello;
+        readonly byte[] fakeRequest;
+        readonly Random noise = new Random();
         readonly byte[] voiceFake = new byte[64];
         readonly int selfPid;
         readonly List<Thread> threads = new List<Thread>();
         readonly object life = new object();
         IntPtr main = IntPtr.Zero;
         IntPtr sniff = IntPtr.Zero;
+        IntPtr guard = IntPtr.Zero;
         volatile bool running;
         volatile bool stopping;
         volatile Strategy test;
@@ -78,6 +99,7 @@ namespace EclipseConnection
         public Engine(AppConfig cfg, bool testMode)
         {
             this.testMode = testMode;
+            guardResets = cfg.ResetGuard;
             strategy = Strategy.Find(cfg.Strategy, cfg);
             if (testMode)
             {
@@ -96,6 +118,7 @@ namespace EclipseConnection
             }
             doh = new DohClient(cfg.Dns);
             fakeHello = Tls.BuildFakeClientHello("www.google.com");
+            fakeRequest = Http.BuildFakeRequest("www.google.com");
             selfPid = Process.GetCurrentProcess().Id;
         }
 
@@ -178,16 +201,45 @@ namespace EclipseConnection
             return LookupHop(Bin.Hex(a, 0, a.Length));
         }
 
-        void Track(byte[] b, Pkt p)
+        void Track(byte[] b, Pkt p, bool health)
         {
-            if (!watchHealth) return;
+            if (!watchHealth && !guardResets) return;
             string key = Bin.Hex(b, p.DstAddr, p.AddrLen) + ":" + p.DstPort(b) + ":" + p.SrcPort(b);
             long now = Stopwatch.GetTimestamp();
             lock (flows)
             {
                 if (flows.Count >= 512) Sweep(now, true);
-                if (!flows.ContainsKey(key)) flows[key] = now;
+                Flow f;
+                if (flows.TryGetValue(key, out f))
+                {
+                    if (now - f.Stamp < Stopwatch.Frequency * FlowTimeout) return;
+                    Sweep(now, false);
+                }
+                f = new Flow();
+                f.Stamp = now;
+                f.Health = health && watchHealth;
+                flows[key] = f;
             }
+        }
+
+        bool Tracked(string key)
+        {
+            long limit = Stopwatch.GetTimestamp() - Stopwatch.Frequency * FlowTimeout;
+            lock (flows)
+            {
+                Flow f;
+                return flows.TryGetValue(key, out f) && f.Stamp > limit;
+            }
+        }
+
+        internal static bool ForgedReset(int ttl, int known)
+        {
+            return known > 0 && Math.Abs(ttl - known) > ForgedTtlGap;
+        }
+
+        bool Forged(byte[] b, Pkt p)
+        {
+            return guard != IntPtr.Zero && ForgedReset(b[p.TtlOffset], LookupHop(Bin.Hex(b, p.SrcAddr, p.AddrLen)));
         }
 
         void Sweep(long now, bool force)
@@ -195,9 +247,9 @@ namespace EclipseConnection
             if (flows.Count == 0) return;
             long limit = now - Stopwatch.Frequency * FlowTimeout;
             List<string> dead = null;
-            foreach (KeyValuePair<string, long> kv in flows)
+            foreach (KeyValuePair<string, Flow> kv in flows)
             {
-                if (kv.Value > limit) continue;
+                if (kv.Value.Stamp > limit) continue;
                 if (dead == null) dead = new List<string>();
                 dead.Add(kv.Key);
             }
@@ -205,7 +257,9 @@ namespace EclipseConnection
             {
                 foreach (string k in dead)
                 {
+                    bool health = flows[k].Health;
                     flows.Remove(k);
+                    if (!health) continue;
                     failStreak++;
                     Interlocked.Increment(ref failed);
                 }
@@ -218,10 +272,14 @@ namespace EclipseConnection
             bool reset = (flags & 0x04) != 0;
             bool hello = !reset && p.DataLen > 5 && b[p.Data] == 22 && b[p.Data + 5] == 2;
             if (!reset && !hello) return;
+            if (reset && Forged(b, p)) return;
             string key = Bin.Hex(b, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(b) + ":" + p.DstPort(b);
             lock (flows)
             {
-                if (!flows.Remove(key)) return;
+                Flow f;
+                if (!flows.TryGetValue(key, out f)) return;
+                flows.Remove(key);
+                if (!f.Health) return;
                 if (hello)
                 {
                     failStreak = 0;
@@ -245,7 +303,7 @@ namespace EclipseConnection
                 main = Open(BuildFilter(), 0, 0);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueLength, 8192);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueTime, 2000);
-                if (testMode || strategy.UsesAutoTtl || watchHealth)
+                if (testMode || strategy.UsesAutoTtl || watchHealth || guardResets)
                 {
                     try
                     {
@@ -257,10 +315,23 @@ namespace EclipseConnection
                         Log.Write(Lang.F("log.sniff", ex.Message));
                     }
                 }
+                if (guardResets && sniff != IntPtr.Zero)
+                {
+                    try
+                    {
+                        guard = Open(GuardFilter, GuardPriority, 0);
+                    }
+                    catch (EngineException ex)
+                    {
+                        guard = IntPtr.Zero;
+                        Log.Write(Lang.F("log.guard", ex.Message));
+                    }
+                }
                 running = true;
                 Spawn(Pump, "eclipse-pump-1");
                 Spawn(Pump, "eclipse-pump-2");
                 if (sniff != IntPtr.Zero) Spawn(SniffLoop, "eclipse-ttl");
+                if (guard != IntPtr.Zero) Spawn(GuardLoop, "eclipse-guard");
             }
         }
 
@@ -272,6 +343,7 @@ namespace EclipseConnection
                 stopping = true;
                 if (main != IntPtr.Zero) Divert.WinDivertShutdown(main, Divert.ShutdownRecv);
                 if (sniff != IntPtr.Zero) Divert.WinDivertShutdown(sniff, Divert.ShutdownRecv);
+                if (guard != IntPtr.Zero) Divert.WinDivertShutdown(guard, Divert.ShutdownRecv);
                 foreach (Thread t in threads) t.Join(3000);
                 threads.Clear();
                 running = false;
@@ -285,14 +357,25 @@ namespace EclipseConnection
                     Divert.WinDivertClose(sniff);
                     sniff = IntPtr.Zero;
                 }
+                if (guard != IntPtr.Zero)
+                {
+                    Divert.WinDivertClose(guard);
+                    guard = IntPtr.Zero;
+                }
                 doh.Dispose();
             }
         }
 
         string BuildFilter()
         {
+            return BuildFilter(dnsEnabled, blockQuic, voiceGuard);
+        }
+
+        internal static string BuildFilter(bool dnsEnabled, bool blockQuic, bool voiceGuard)
+        {
             List<string> parts = new List<string>();
             parts.Add("(tcp and tcp.PayloadLength > 6 and tcp.Payload[0] == 22 and tcp.Payload[1] == 3 and tcp.Payload[5] == 1)");
+            parts.Add("(tcp and tcp.DstPort == 80 and tcp.PayloadLength > 16 and (tcp.Payload32[0] == 0x47455420 or tcp.Payload32[0] == 0x504F5354 or tcp.Payload32[0] == 0x48454144))");
             if (dnsEnabled) parts.Add("(udp and udp.DstPort == 53)");
             if (blockQuic) parts.Add("(udp and udp.DstPort == 443 and udp.PayloadLength >= 1200 and udp.Payload[0] >= 192 and udp.Payload[0] <= 207)");
             if (voiceGuard) parts.Add("(udp and udp.PayloadLength == 74 and udp.Payload[0] == 0 and udp.Payload[1] == 1 and udp.Payload[2] == 0 and udp.Payload[3] == 70)");
@@ -446,6 +529,32 @@ namespace EclipseConnection
             }
         }
 
+        void GuardLoop()
+        {
+            byte[] buf = new byte[BufferSize];
+            while (true)
+            {
+                uint len;
+                DivertAddress addr;
+                if (!Divert.WinDivertRecv(guard, buf, (uint)buf.Length, out len, out addr))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    if (err == 232 || err == 6 || err == 995 || stopping) break;
+                    Thread.Sleep(5);
+                    continue;
+                }
+                Pkt p;
+                if (Pkt.Parse(buf, (int)len, out p) && p.Proto == 6 && (buf[p.L4 + 13] & 0x04) != 0 && Forged(buf, p)
+                    && Tracked(Bin.Hex(buf, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(buf) + ":" + p.DstPort(buf)))
+                {
+                    Interlocked.Increment(ref Stats.Resets);
+                    continue;
+                }
+                uint sent;
+                Divert.WinDivertSend(guard, buf, len, out sent, ref addr);
+            }
+        }
+
         void Handle(byte[] b, int n, DivertAddress a)
         {
             Pkt p;
@@ -487,7 +596,8 @@ namespace EclipseConnection
 
         void HandleTcp(byte[] b, Pkt p, DivertAddress a)
         {
-            if (!Tls.IsClientHello(b, p.Data, p.DataLen))
+            bool tls = Tls.IsClientHello(b, p.Data, p.DataLen);
+            if (!tls && !Http.IsRequest(b, p.Data, p.DataLen))
             {
                 Send(b, p.Total, ref a);
                 return;
@@ -510,7 +620,7 @@ namespace EclipseConnection
             }
             int hostOffset;
             int hostLength;
-            bool hasSni = Tls.FindSni(b, p.Data, p.DataLen, out hostOffset, out hostLength);
+            bool hasSni = tls ? Tls.FindSni(b, p.Data, p.DataLen, out hostOffset, out hostLength) : Http.FindHost(b, p.Data, p.DataLen, out hostOffset, out hostLength);
             if (s == null && t == null && everywhere && hasSni && targets.MatchDomain(Tls.ReadHost(b, p.Data + hostOffset, hostLength)))
             {
                 s = strategy;
@@ -520,54 +630,94 @@ namespace EclipseConnection
                 Send(b, p.Total, ref a);
                 return;
             }
-            if (t == null) Track(b, p);
-            Shape(b, p, a, s, hasSni ? hostOffset : -1, hostLength);
+            Track(b, p, tls);
+            Shape(b, p, a, s, hasSni ? hostOffset : -1, hostLength, tls ? fakeHello : fakeRequest);
             Interlocked.Increment(ref Stats.Shaped);
         }
 
-        void Shape(byte[] b, Pkt p, DivertAddress a, Strategy s, int hostOffset, int hostLength)
+        void Shape(byte[] b, Pkt p, DivertAddress a, Strategy s, int hostOffset, int hostLength, byte[] decoy)
         {
-            List<byte[]> fakes = BuildFakes(b, p, s);
-            List<byte[]> segments = Split(b, p, s, hostOffset, hostLength);
-            bool badSum = (s.Fooling & Fool.BadSum) != 0;
-            foreach (byte[] f in fakes) SendBuilt(f, a, p, badSum);
-            if (segments.Count == 0)
+            int auto = s.UsesAutoTtl ? AutoTtl(b, p) : 0;
+            List<Outgoing> plan = Plan(b, p, s, hostOffset, hostLength, auto, decoy, noise);
+            bool original = true;
+            foreach (Outgoing o in plan)
             {
-                Send(b, p.Total, ref a);
-                return;
+                SendBuilt(o.Data, a, p, o.BadSum);
+                if (!o.Fake) original = false;
             }
-            foreach (byte[] seg in segments) SendBuilt(seg, a, p, false);
+            if (original) Send(b, p.Total, ref a);
         }
 
-        internal static List<byte[]> Split(byte[] b, Pkt p, Strategy s, int hostOffset, int hostLength)
+        internal static List<Outgoing> Plan(byte[] b, Pkt p, Strategy s, int hostOffset, int hostLength, int auto, byte[] decoy, Random rnd)
+        {
+            List<Outgoing> plan = new List<Outgoing>();
+            int ttl = 0;
+            if ((s.Fooling & Fool.AutoTtl) != 0)
+            {
+                if (auto > 0) ttl = auto;
+                else if (auto < 0) ttl = s.FakeTtl;
+            }
+            else if ((s.Fooling & Fool.Ttl) != 0)
+            {
+                ttl = s.FakeTtl;
+            }
+            bool fooled = ttl > 0 || (s.Fooling & Fool.Standalone) != 0;
+            List<int[]> parts = Parts(p.DataLen, s, hostOffset, hostLength, decoy.Length);
+            byte[] twin = fooled && (s.Mirror || s.Wrap) ? Tls.Mirror(b, p.Data, p.DataLen, hostOffset, hostLength, rnd) : null;
+            if (fooled && !s.Wrap)
+            {
+                byte[] body = twin != null && hostOffset >= 0 ? twin : decoy;
+                for (int i = 0; i < s.Repeat; i++) plan.Add(Fake(b, p, body, 0, body.Length, ttl, s.Fooling));
+            }
+            for (int i = 0; i < parts.Count; i++)
+            {
+                int offset = parts[i][0];
+                int length = parts[i][1];
+                bool wrap = fooled && s.Wrap;
+                if (wrap)
+                {
+                    for (int k = 0; k < s.Repeat; k++) plan.Add(Fake(b, p, twin, offset, length, ttl, s.Fooling));
+                }
+                Outgoing real = new Outgoing();
+                real.Data = s.Overlap && offset == 0 ? Overlapped(b, p, length, decoy) : Segment(b, p, offset, length);
+                plan.Add(real);
+                if (wrap) plan.Add(Fake(b, p, twin, offset, length, ttl, s.Fooling));
+            }
+            return plan;
+        }
+
+        internal static List<int[]> Parts(int dataLen, Strategy s, int hostOffset, int hostLength, int overlap)
         {
             List<int> cuts = new List<int>();
             foreach (int pos in s.Splits)
             {
                 int c;
                 if (pos > 0) c = pos;
-                else if (hostOffset < 0) continue;
+                else if (hostOffset < 0) c = dataLen * (pos == Strategy.SniStart ? 1 : pos == Strategy.SniMiddle ? 2 : 3) / 4;
                 else if (pos == Strategy.SniMiddle) c = hostOffset + hostLength / 2;
+                else if (pos == Strategy.SniEnd) c = hostOffset + hostLength - 1;
                 else c = hostOffset + 1;
-                if (c > 0 && c < p.DataLen && !cuts.Contains(c)) cuts.Add(c);
+                if (c > 0 && c < dataLen && !cuts.Contains(c)) cuts.Add(c);
             }
             cuts.Sort();
-            List<byte[]> segments = new List<byte[]>();
-            if (cuts.Count > 0)
+            List<int[]> parts = new List<int[]>();
+            if (cuts.Count == 0 && !s.Overlap && !s.Wrap) return parts;
+            cuts.Add(dataLen);
+            int start = 0;
+            foreach (int c in cuts)
             {
-                cuts.Add(p.DataLen);
-                int start = 0;
-                foreach (int c in cuts)
+                int o = start;
+                while (o < c)
                 {
-                    for (int o = start; o < c; o += MaxSegment)
-                    {
-                        segments.Add(Segment(b, p, o, Math.Min(MaxSegment, c - o)));
-                    }
-                    start = c;
+                    int room = s.Overlap && o == 0 ? Math.Max(1, MaxSegment - overlap) : MaxSegment;
+                    int n = Math.Min(room, c - o);
+                    parts.Add(new int[] { o, n });
+                    o += n;
                 }
-                if (s.Disorder) segments.Reverse();
+                start = c;
             }
-            return segments;
+            if (s.Disorder) parts.Reverse();
+            return parts;
         }
 
         static byte[] Segment(byte[] b, Pkt p, int offset, int length)
@@ -583,42 +733,55 @@ namespace EclipseConnection
             return s;
         }
 
-        List<byte[]> BuildFakes(byte[] b, Pkt p, Strategy s)
+        static byte[] Overlapped(byte[] b, Pkt p, int length, byte[] decoy)
         {
-            List<byte[]> list = new List<byte[]>();
-            if (s.Fooling == 0) return list;
-            int ttl = 0;
-            if ((s.Fooling & Fool.AutoTtl) != 0)
+            byte[] s = new byte[p.Data + decoy.Length + length];
+            Buffer.BlockCopy(b, 0, s, 0, p.Data);
+            Buffer.BlockCopy(decoy, 0, s, p.Data, decoy.Length);
+            Buffer.BlockCopy(b, p.Data, s, p.Data + decoy.Length, length);
+            Pkt.SetTotal(s, p.V6, s.Length);
+            unchecked
             {
-                int auto = AutoTtl(b, p);
-                if (auto > 0) ttl = auto;
-                else if (auto < 0) ttl = s.FakeTtl;
+                Bin.W32(s, p.L4 + 4, Bin.U32(b, p.L4 + 4) - (uint)decoy.Length);
             }
-            else if ((s.Fooling & Fool.Ttl) != 0)
+            return s;
+        }
+
+        static Outgoing Fake(byte[] b, Pkt p, byte[] body, int offset, int length, int ttl, int fooling)
+        {
+            bool signed = (fooling & Fool.Md5) != 0 && p.Data - p.L4 <= 40;
+            int data = p.Data + (signed ? 20 : 0);
+            length = Math.Max(1, Math.Min(length, Math.Max(p.Total, p.Data + 517) - data));
+            byte[] f = new byte[data + length];
+            Buffer.BlockCopy(b, 0, f, 0, p.Data);
+            if (signed)
             {
-                ttl = s.FakeTtl;
+                f[p.Data] = 19;
+                f[p.Data + 1] = 18;
+                Buffer.BlockCopy(body, Math.Max(0, Math.Min(11, body.Length - 16)), f, p.Data + 2, Math.Min(16, body.Length));
+                f[p.Data + 18] = 1;
+                f[p.Data + 19] = 1;
+                f[p.L4 + 12] = (byte)((f[p.L4 + 12] & 0x0F) | ((data - p.L4) / 4 << 4));
             }
-            bool badSeq = (s.Fooling & Fool.BadSeq) != 0;
-            bool badSum = (s.Fooling & Fool.BadSum) != 0;
-            if (ttl <= 0 && !badSeq && !badSum) return list;
-            for (int i = 0; i < s.Repeat; i++)
+            Buffer.BlockCopy(body, offset, f, data, length);
+            Pkt.SetTotal(f, p.V6, f.Length);
+            if (ttl > 0) f[p.TtlOffset] = (byte)ttl;
+            unchecked
             {
-                byte[] f = new byte[p.Data + fakeHello.Length];
-                Buffer.BlockCopy(b, 0, f, 0, p.Data);
-                Buffer.BlockCopy(fakeHello, 0, f, p.Data, fakeHello.Length);
-                Pkt.SetTotal(f, p.V6, f.Length);
-                if (ttl > 0) f[p.TtlOffset] = (byte)ttl;
-                if (badSeq)
+                uint seq = Bin.U32(b, p.L4 + 4) + (uint)offset;
+                if ((fooling & Fool.BadSeq) != 0)
                 {
-                    unchecked
-                    {
-                        Bin.W32(f, p.L4 + 4, Bin.U32(f, p.L4 + 4) - 10000u);
-                        Bin.W32(f, p.L4 + 8, Bin.U32(f, p.L4 + 8) - 66000u);
-                    }
+                    seq -= 10000u;
+                    Bin.W32(f, p.L4 + 8, Bin.U32(f, p.L4 + 8) - 66000u);
                 }
-                list.Add(f);
+                Bin.W32(f, p.L4 + 4, seq);
             }
-            return list;
+            if ((fooling & Fool.NoAck) != 0) f[p.L4 + 13] = (byte)(f[p.L4 + 13] & ~0x10);
+            Outgoing o = new Outgoing();
+            o.Data = f;
+            o.Fake = true;
+            o.BadSum = (fooling & Fool.BadSum) != 0;
+            return o;
         }
 
         int LookupHop(string key)

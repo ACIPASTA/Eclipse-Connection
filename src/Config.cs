@@ -252,6 +252,9 @@ namespace EclipseConnection
         public int Repeat = 1;
         public string Splits = "2,sni";
         public bool Disorder = true;
+        public bool Mirror;
+        public bool Overlap;
+        public bool Wrap;
 
         public string Describe()
         {
@@ -260,16 +263,69 @@ namespace EclipseConnection
             else if ((Fooling & Fool.Ttl) != 0) parts.Add("TTL " + FakeTtl);
             if ((Fooling & Fool.BadSum) != 0) parts.Add(Lang.T("custom.badsum"));
             if ((Fooling & Fool.BadSeq) != 0) parts.Add(Lang.T("custom.badseq"));
+            if ((Fooling & Fool.Md5) != 0) parts.Add(Lang.T("custom.md5"));
+            if ((Fooling & Fool.NoAck) != 0) parts.Add(Lang.T("custom.noack"));
             if (parts.Count == 0) parts.Add(Lang.T("custom.nofake"));
+            else if (Mirror) parts.Add(Lang.T("custom.mirror"));
             string splits = Strategy.FormatSplits(Strategy.ParseSplits(Splits));
             parts.Add(splits.Length > 0 ? Lang.F("custom.split", splits) : Lang.T("custom.nosplit"));
-            if (Disorder) parts.Add(Lang.T("custom.disorder"));
+            if (Overlap) parts.Add(Lang.T("custom.overlap"));
+            else if (Disorder) parts.Add(Lang.T("custom.disorder"));
+            if (Wrap) parts.Add(Lang.T("custom.wrap"));
             return string.Join(", ", parts.ToArray());
+        }
+    }
+
+    internal sealed class SpeedRecord
+    {
+        public const int Keep = 10;
+
+        public string Time = "";
+        public double Down;
+        public double Up;
+        public int Ping;
+        public int Jitter;
+        public bool Protected;
+        public string Server = "";
+
+        static string N(double v)
+        {
+            return Math.Max(0, v).ToString("0.##", CultureInfo.InvariantCulture);
+        }
+
+        static double D(string v)
+        {
+            double r;
+            return double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out r) && r >= 0 && r < 1000000 ? r : 0;
+        }
+
+        public string Pack()
+        {
+            string server = AppConfig.Clean(Server).Replace(";", "");
+            string time = AppConfig.Clean(Time).Replace(";", "");
+            return string.Join(";", new string[] { time, N(Down), N(Up), N(Ping), N(Jitter), Protected ? "1" : "0", server });
+        }
+
+        public static SpeedRecord Unpack(string v)
+        {
+            string[] p = (v ?? "").Split(';');
+            if (p.Length != 7 || p[0].Trim().Length == 0) return null;
+            SpeedRecord r = new SpeedRecord();
+            r.Time = p[0].Trim();
+            r.Down = D(p[1]);
+            r.Up = D(p[2]);
+            r.Ping = (int)D(p[3]);
+            r.Jitter = (int)D(p[4]);
+            r.Protected = p[5].Trim() == "1";
+            r.Server = p[6].Trim();
+            return r;
         }
     }
 
     internal sealed class TestRecord
     {
+        public const int Limit = 32;
+
         public string Id;
         public bool Ok;
         public int Ms;
@@ -305,7 +361,7 @@ namespace EclipseConnection
             foreach (string item in (v ?? "").Split(','))
             {
                 TestRecord r = Unpack(item);
-                if (r != null && list.Count < 16) list.Add(r);
+                if (r != null && list.Count < Limit) list.Add(r);
             }
             return list;
         }
@@ -345,6 +401,7 @@ namespace EclipseConnection
         public bool DnsAll;
         public bool BlockQuic = true;
         public bool VoiceGuard;
+        public bool ResetGuard = true;
         public bool Everywhere;
         public bool AutoConnect = true;
         public bool StartHidden = true;
@@ -364,6 +421,7 @@ namespace EclipseConnection
         public List<TestRecord> Tests = new List<TestRecord>();
         public List<TargetApp> Targets = new List<TargetApp>();
         public List<NetworkProfile> Networks = new List<NetworkProfile>();
+        public List<SpeedRecord> Speeds = new List<SpeedRecord>();
 
         public const int MaxNetworks = 24;
 
@@ -375,6 +433,12 @@ namespace EclipseConnection
                 if (string.Equals(n.Id, id, StringComparison.OrdinalIgnoreCase)) return n;
             }
             return null;
+        }
+
+        public void AddSpeed(SpeedRecord r)
+        {
+            Speeds.Insert(0, r);
+            if (Speeds.Count > SpeedRecord.Keep) Speeds.RemoveRange(SpeedRecord.Keep, Speeds.Count - SpeedRecord.Keep);
         }
 
         public bool DnsEnabled
@@ -534,6 +598,7 @@ namespace EclipseConnection
                     case "dnsall": c.DnsAll = Flag(v); break;
                     case "quic": c.BlockQuic = Flag(v); break;
                     case "voice": c.VoiceGuard = Flag(v); break;
+                    case "resetguard": c.ResetGuard = Flag(v); break;
                     case "everywhere": c.Everywhere = Flag(v); break;
                     case "autoconnect": c.AutoConnect = Flag(v); break;
                     case "hidden": c.StartHidden = Flag(v); break;
@@ -549,14 +614,21 @@ namespace EclipseConnection
                     case "best": c.Best = v; break;
                     case "tested": c.Tested = v; break;
                     case "baseline": c.Baseline = Flag(v); break;
-                    case "custom.fooling": c.Custom.Fooling = Int(v, Fool.AutoTtl) & 15; break;
+                    case "custom.fooling": c.Custom.Fooling = Int(v, Fool.AutoTtl) & Fool.All; break;
                     case "custom.ttl": c.Custom.FakeTtl = Math.Max(1, Math.Min(64, Int(v, 5))); break;
                     case "custom.repeat": c.Custom.Repeat = Math.Max(1, Math.Min(5, Int(v, 1))); break;
                     case "custom.splits": c.Custom.Splits = v; break;
                     case "custom.disorder": c.Custom.Disorder = Flag(v); break;
+                    case "custom.mirror": c.Custom.Mirror = Flag(v); break;
+                    case "custom.overlap": c.Custom.Overlap = Flag(v); break;
+                    case "custom.wrap": c.Custom.Wrap = Flag(v); break;
+                    case "speed":
+                        SpeedRecord speed = SpeedRecord.Unpack(v);
+                        if (speed != null && c.Speeds.Count < SpeedRecord.Keep) c.Speeds.Add(speed);
+                        break;
                     case "test":
                         TestRecord r = TestRecord.Unpack(v);
-                        if (r != null && c.Tests.Count < 16) c.Tests.Add(r);
+                        if (r != null && c.Tests.Count < TestRecord.Limit) c.Tests.Add(r);
                         break;
                 }
             }
@@ -585,13 +657,14 @@ namespace EclipseConnection
         public string Serialize()
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("version=2\n");
+            sb.Append("version=3\n");
             sb.Append("strategy=").Append(Clean(Strategy)).Append('\n');
             sb.Append("isp=").Append(Clean(Isp)).Append('\n');
             sb.Append("dns=").Append(Clean(Dns)).Append('\n');
             sb.Append("dnsall=").Append(DnsAll ? 1 : 0).Append('\n');
             sb.Append("quic=").Append(BlockQuic ? 1 : 0).Append('\n');
             sb.Append("voice=").Append(VoiceGuard ? 1 : 0).Append('\n');
+            sb.Append("resetguard=").Append(ResetGuard ? 1 : 0).Append('\n');
             sb.Append("everywhere=").Append(Everywhere ? 1 : 0).Append('\n');
             sb.Append("autoconnect=").Append(AutoConnect ? 1 : 0).Append('\n');
             sb.Append("hidden=").Append(StartHidden ? 1 : 0).Append('\n');
@@ -612,6 +685,10 @@ namespace EclipseConnection
             sb.Append("custom.repeat=").Append(Custom.Repeat.ToString(CultureInfo.InvariantCulture)).Append('\n');
             sb.Append("custom.splits=").Append(Clean(Custom.Splits)).Append('\n');
             sb.Append("custom.disorder=").Append(Custom.Disorder ? 1 : 0).Append('\n');
+            sb.Append("custom.mirror=").Append(Custom.Mirror ? 1 : 0).Append('\n');
+            sb.Append("custom.overlap=").Append(Custom.Overlap ? 1 : 0).Append('\n');
+            sb.Append("custom.wrap=").Append(Custom.Wrap ? 1 : 0).Append('\n');
+            foreach (SpeedRecord r in Speeds) sb.Append("speed=").Append(r.Pack()).Append('\n');
             foreach (TestRecord r in Tests)
             {
                 string packed = TestRecord.Pack(new List<TestRecord> { r });

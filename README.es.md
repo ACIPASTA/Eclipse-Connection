@@ -36,8 +36,12 @@
 | Función | Descripción |
 |---|---|
 | Panel sencillo | Un botón de encendido, elección de proveedor, tarjeta del método activo y prueba automática en una sola pantalla |
-| 7 métodos integrados + personalizado | Tipo de paquete señuelo, TTL, repeticiones, puntos de división y orden configurables a mano |
+| 12 métodos integrados + personalizado | Tipo de paquete señuelo, TTL, repeticiones, puntos de división, orden, saludo copiado, envoltura y secuencia solapada configurables a mano |
 | Prueba automática | Mide cada método con conexiones TLS reales a Discord, marca al ganador como **MEJOR** y lo selecciona |
+| Análisis a fondo | Si los métodos integrados no bastan, prueba más de 60 combinaciones en tu línea, compara las que funcionan y guarda la mejor como método personalizado |
+| Protección contra cortes falsos | Reconoce e ignora los paquetes de desconexión (RST) falsificados por la red |
+| Prueba de velocidad | Descarga, subida, ping y variación. Guarda los últimos 10 resultados y compara con y sin protección en un clic |
+| Latencia de Discord en vivo | Ping, variación y pérdida hacia Discord con un pequeño gráfico en la pestaña Conexión |
 | Protección autorreparable | Vigila si las conexiones a los destinos tienen éxito. Si fallan repetidamente, vuelve a probar en segundo plano y cambia a un método que funcione |
 | Perfiles por red | Recuerda el mejor método para cada Wi-Fi o red y cambia automáticamente al pasar de una a otra |
 | Compartir con la red doméstica | Teléfonos, tabletas y consolas de la misma red acceden a tus aplicaciones de destino usando este PC como servidor DNS |
@@ -61,9 +65,11 @@ El bloqueo de Discord en Turquía se aplica en dos puntos:
 
 Eclipse Connection usa el controlador [WinDivert](https://reqrypt.org/windivert.html) para capturar solo estos paquetes:
 
-- **TLS ClientHello:** Antes del primer paquete del programa de destino se envía un saludo señuelo (SNI `www.google.com`). El señuelo llega al equipo DPI pero no al servidor: gracias a un TTL bajo, una suma de verificación incorrecta o un número de secuencia no válido, se pierde por el camino o el servidor lo ignora. El paquete real además se divide en partes y, si hace falta, se envía en orden inverso. El equipo DPI ve el nombre señuelo mientras el servidor reconstruye la petición real.
+- **TLS ClientHello:** Antes del primer paquete del programa de destino se envía un saludo señuelo (SNI `www.google.com`). El señuelo llega al equipo DPI pero no al servidor: gracias a un TTL bajo, una suma de verificación incorrecta, un número de secuencia no válido, una firma MD5 o la falta del indicador ACK, se pierde por el camino o el servidor lo ignora. En algunos métodos el señuelo es una copia de la petición real con otro nombre, así el equipo DPI no puede distinguirlo por tamaño ni contenido. El paquete real además se divide en partes y, si hace falta, se envía en orden inverso. El equipo DPI ve el nombre señuelo mientras el servidor reconstruye la petición real.
 - **DNS:** Las consultas de los dominios de destino se resuelven por DNS sobre HTTPS y la respuesta se entrega directamente al programa. Los resultados se guardan en caché hasta que caducan. Si no se puede llegar a ningún servidor DoH, la consulta va a resolutores en puertos alternativos en los que los proveedores no interfieren: Quad9 `9.9.9.9:9953` y luego Yandex `77.88.8.8:1253` (el método que usa GoodbyeDPI-Turkey).
+- **HTTP:** La línea `Host` de las peticiones sin cifrar (puerto 80) de los programas de destino se oculta con los mismos métodos.
 - **QUIC:** Se descartan los paquetes iniciales QUIC de los programas de destino.
+- **RST falso:** Se comprueban los paquetes de desconexión que llegan de los puertos 443 y 80 (ver más abajo).
 
 Todo lo que viene después de establecer la conexión (mensajes, vídeo, voz, archivos) fluye sin cambios. Por eso el ping y la velocidad no varían.
 
@@ -72,6 +78,24 @@ En los métodos **Eclipse adaptativo** y **TTL automático**, el TTL del señuel
 ### Autorreparación
 
 Con la protección activa, el motor observa de forma pasiva las respuestas a los saludos que modificó: un ServerHello de TLS significa que el método funciona; un reinicio (RST) o seis segundos de silencio cuentan como fallo. Tras tres fallos seguidos (con un margen de 45 segundos después del arranque o de un cambio de red), la aplicación ejecuta la prueba de métodos en segundo plano, mantiene el método actual si sigue funcionando o cambia al mejor que funcione, y muestra una notificación. Lo reintenta como mucho cada 10 minutos (30 minutos después de un intento fallido). Si prefieres que solo te avise, desactívalo en **Ajustes → Protección**.
+
+### Análisis a fondo
+
+**Métodos → Análisis a fondo** es para líneas en las que los métodos integrados no funcionan o cuando buscas algo mejor. Combina distintos valores de TTL, tipos de señuelo, puntos de división y órdenes, y prueba más de 60 ajustes contra los servidores de Discord. Los ocho mejores que funcionan se miden tres rondas más; se prefieren los ajustes con margen de seguridad frente a los que funcionan por poco. El ganador se guarda como método **Personalizado** y se selecciona. La protección se pausa durante el análisis y puedes pulsar **Detener** en cualquier momento. Si lo detienes, tu método actual no cambia.
+
+### Protección contra cortes falsos
+
+Algunos equipos DPI cortan la conexión con un paquete RST falsificado que finge venir del servidor. Ese paquete recorre otro camino, así que su TTL también es distinto. La aplicación compara el TTL del SYN-ACK del servidor con el del RST y descarta el paquete si difieren en más de tres. Solo se aplica a conexiones de destino que la aplicación acaba de tratar; cualquier otro RST se entrega al instante y sin cambios. Algunos equipos DPI copian el TTL del servidor en el paquete falso (el de la línea de desarrollo lo hace); ahí esta protección no tiene efecto y son los métodos de evasión los que hacen el trabajo. Se puede desactivar en **Ajustes → Protección**.
+
+### Prueba de velocidad
+
+La pestaña **Velocidad** mide tu conexión desde la aplicación: primero ping y variación, y después unos ocho segundos de descarga y otros tantos de subida. El servidor de medición es Cloudflare (`speed.cloudflare.com`) y solo se contacta cuando pulsas **Iniciar**. Una prueba usa entre 10 y 750 MB según tu línea, así que ten cuidado con las conexiones de datos limitados.
+
+**Comparar con y sin** mide la velocidad con la protección activa, luego con la protección en pausa un momento, y muestra la diferencia. Diferencias de unos pocos puntos son variación normal de la línea. Los últimos 10 resultados se guardan en tu PC con su fecha y el estado de la protección, y **Borrar** los elimina.
+
+### Latencia de Discord en vivo
+
+Con el panel abierto en la pestaña **Conexión**, se hace ping a `gateway.discord.gg` cada dos segundos y se muestran la latencia mediana, la variación y la pérdida. Con el panel cerrado no se mide nada. Los servidores de voz dependen de la región, así que el ping de la pantalla de voz de Discord puede ser distinto.
 
 ### Perfiles por red
 
@@ -92,7 +116,7 @@ Cómo conectar un dispositivo:
 1. Conéctalo al mismo módem o router que el PC, por Wi-Fi o por cable (no a la red de invitados).
 2. Pon como DNS la dirección del PC que muestra la aplicación (Android: **Wi-Fi → Ajustes de IP → Estática → DNS 1**; iPhone: **Wi-Fi → (i) → Configurar DNS → Manual**; otro PC o una consola: sus ajustes IPv4 / DNS). Para cubrir todos los dispositivos a la vez, escribe la dirección del PC como servidor DNS en los ajustes DHCP del router.
 3. Desactiva el DNS privado (Android) y cualquier VPN en el dispositivo.
-4. Cierra la aplicación por completo y vuelve a abrirla.
+4. Cierra la aplicación por completo y vuelve a abrirla. La conexión puede tardar uno o dos minutos mientras el dispositivo olvida las direcciones antiguas que guardó; si sigue sin conectar, apaga y enciende la Wi-Fi del dispositivo.
 
 Notas: el PC debe seguir encendido y con la protección activa. Solo las conexiones a las aplicaciones de tu lista pasan por el PC; todo lo demás se conecta directamente. Es posible que el chat de voz no funcione en otros dispositivos. Windows debe considerar la red como **Privada** (la regla del firewall se limita a redes privadas y a la subred local); la aplicación te avisa si es **Pública**. Para cambiarla: **Configuración → Red e Internet → Ethernet → Tipo de perfil de red → Red privada** (en Wi-Fi: **Wi-Fi → tu red → Tipo de perfil de red**). Dar al PC una dirección fija (reserva DHCP en el router) mantiene la configuración tras los reinicios.
 
@@ -109,7 +133,7 @@ Termina con un resumen en lenguaje claro. El informe no contiene datos personale
 
 ## Métodos
 
-| Método | Qué hace | Equivalente aproximado en GoodbyeDPI |
+| Método | Qué hace | Equivalente aproximado en GoodbyeDPI / zapret |
 |---|---|---|
 | **Eclipse adaptativo** | Señuelo con TTL según la distancia (TTL 5 si no se conoce), división en el byte 2 y en el centro del SNI, orden inverso | `-5 --set-ttl 5` más división SNI |
 | **TTL 5 clásico** | Señuelo con TTL 5, división en el byte 2, orden inverso | `--set-ttl 5 -e 2 --reverse-frag` |
@@ -118,9 +142,14 @@ Termina con un resumen en lenguaje claro. El informe no contiene datos personale
 | **TTL 3 corto** | Solo señuelo con TTL 3, sin división | `--set-ttl 3` |
 | **División ligera** | Sin señuelo, una sola división en el centro del SNI | división `-e` |
 | **Orden inverso** | Sin señuelo, varias divisiones en orden inverso | `--reverse-frag` |
-| **Personalizado** | Todo a mano: tipo de señuelo, TTL (1–20), repeticiones (1–5), puntos de división (como `2,sni`), orden inverso | — |
+| **Saludo espejo** | El señuelo es una copia de la petición real con un nombre aleatorio; TTL según la distancia, varias divisiones en orden inverso | zapret `fake` + `--dpi-desync-fake-tls-mod` |
+| **División envuelta** | Cada fragmento de la petición real viaja entre dos fragmentos señuelo | zapret `fakedsplit` |
+| **Señuelo firmado** | Señuelo con firma TCP MD5; el servidor no la espera y lo ignora, sin depender de la distancia | zapret `--dpi-desync-fooling=md5sig` |
+| **Señuelo silencioso** | Señuelo sin el indicador ACK; el servidor lo ignora, sin depender de la distancia | zapret `--dpi-desync-fooling=datanoack` |
+| **Secuencia solapada** | Sin señuelo aparte; antes del primer fragmento van datos señuelo que el servidor recorta | zapret `--dpi-desync-split-seqovl` |
+| **Personalizado** | Todo a mano: tipo de señuelo, TTL (1–20), repeticiones (1–5), puntos de división (como `2,sni`), orden inverso, saludo copiado, envoltura, secuencia solapada | — |
 
-Los puntos de división personalizados aceptan una posición en bytes (`1`–`1400`), `sni` (centro del nombre del servidor) y `host` (inicio del nombre del servidor).
+Los puntos de división personalizados aceptan una posición en bytes (`1`–`1400`), `host` (inicio del nombre del servidor), `sni` (su centro) y `end` (su final).
 
 ## Recomendaciones por proveedor
 
@@ -128,16 +157,16 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 | Proveedor | Orden recomendado |
 |---|---|
-| No lo sé / Otro | Eclipse adaptativo → TTL 5 clásico → TTL automático → TTL 3 corto |
-| Türk Telekom | TTL 5 clásico → Eclipse adaptativo → TTL automático → TTL 3 corto |
-| Turkcell Superonline | TTL automático → Mezcla profunda → TTL 3 corto → Eclipse adaptativo |
-| Vodafone Net | TTL 5 clásico → Eclipse adaptativo → Mezcla profunda → TTL automático |
-| TurkNet | Eclipse adaptativo → División ligera → Orden inverso → TTL 5 clásico |
-| Kablonet / Türksat | Eclipse adaptativo → TTL 5 clásico → TTL automático → Mezcla profunda |
-| Millenicom, D-Smart y otros revendedores | TTL 5 clásico → Eclipse adaptativo → TTL automático → TTL 3 corto |
-| Línea móvil o módem | Eclipse adaptativo → Mezcla profunda → TTL 5 clásico → TTL automático |
+| No lo sé / Otro | Eclipse adaptativo → TTL 5 clásico → Saludo espejo → TTL automático |
+| Türk Telekom | TTL 5 clásico → Eclipse adaptativo → Saludo espejo → TTL automático |
+| Turkcell Superonline | TTL automático → Saludo espejo → Mezcla profunda → Señuelo firmado |
+| Vodafone Net | TTL 5 clásico → Eclipse adaptativo → Saludo espejo → Señuelo firmado |
+| TurkNet | Eclipse adaptativo → División ligera → Saludo espejo → Orden inverso |
+| Kablonet / Türksat | Eclipse adaptativo → TTL 5 clásico → Saludo espejo → TTL automático |
+| Millenicom, D-Smart y otros revendedores | TTL 5 clásico → Eclipse adaptativo → Saludo espejo → TTL automático |
+| Línea móvil o módem | Eclipse adaptativo → Saludo espejo → Mezcla profunda → Señuelo firmado |
 
-> Durante el desarrollo, una medición en una línea doméstica de Turquía mostró que el equipo DPI reiniciaba la conexión entre 10 y 15 ms después de ver `discord.com` en el SNI. Los señuelos con un TTL entre 3 y 8 lo superaban, mientras que la división sola y los señuelos con suma de verificación incorrecta no. Estos órdenes son puntos de partida basados en esa medición y en la experiencia de la comunidad. Los proveedores cambian a menudo su configuración DPI y los resultados pueden variar por región incluso con el mismo proveedor. Para una respuesta definitiva, pulsa **Buscar automáticamente el mejor método**. La prueba elige el método mejor clasificado que funciona en tu línea y muestra los resultados en milisegundos en la pestaña **Métodos**.
+> Durante el desarrollo, una medición en una línea doméstica de Turquía mostró que el equipo DPI reiniciaba la conexión entre 10 y 15 ms después de ver `discord.com` en el SNI. Los señuelos con un TTL entre 3 y 8 y los firmados con MD5 lo superaban: Eclipse adaptativo, TTL 5 clásico, TTL automático, TTL 3 corto, Saludo espejo, División envuelta y Señuelo firmado conectaron en 36 de 36 intentos. La división, el orden inverso o la secuencia solapada por sí solos, los señuelos con suma de verificación incorrecta y los señuelos sin ACK no lo superaron en esa línea; se incluyen porque otros proveedores usan equipos distintos. Estos órdenes son puntos de partida basados en esa medición y en la experiencia de la comunidad. Los proveedores cambian a menudo su configuración DPI y los resultados pueden variar por región incluso con el mismo proveedor. Para una respuesta definitiva, pulsa **Buscar automáticamente el mejor método**. La prueba elige el método mejor clasificado que funciona en tu línea y muestra los resultados en milisegundos en la pestaña **Métodos**.
 
 ## Instalación
 
@@ -145,11 +174,11 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 ### Con el paquete publicado (recomendado)
 
-1. Descarga `EclipseConnection-1.1.0.zip` desde la página de [Releases](../../releases) y extráelo.
+1. Descarga `EclipseConnection-1.2.0.zip` desde la página de [Releases](../../releases) y extráelo.
 2. Haz doble clic en `Kur.bat` y acepta el aviso de administrador.
 3. Cuando se abra el panel, pulsa el botón de encendido. La primera vez se recomienda pulsar **Buscar automáticamente el mejor método**.
 
-Actualizar desde 1.0.0: ejecuta el nuevo `Kur.bat`. Se conservan tus ajustes, programas y el modo de servicio.
+Actualizar desde una versión anterior: ejecuta el nuevo `Kur.bat`. Se conservan tus ajustes, programas y el modo de servicio.
 
 ### Desde el código fuente
 
@@ -172,11 +201,12 @@ Los mensajes de instalación siguen el idioma de Windows (inglés, turco o espa�
 | Pestaña | Contenido |
 |---|---|
 | **Conexión** | Botón de encendido, elección de proveedor, método activo y prueba automática |
-| **Métodos** | Todos los métodos, resultados de las pruebas, etiquetas **MEJOR** y **RECOMENDADO**, editor del método personalizado |
+| **Métodos** | Todos los métodos, resultados de las pruebas, etiquetas **MEJOR** y **RECOMENDADO**, análisis a fondo, editor del método personalizado |
 | **Programas** | Programas tunelizados. Cada uno se activa o desactiva con un clic; se pueden añadir nuevos |
-| **Ajustes** | Idioma, inicio, servicio, autorreparación, perfiles por red, DNS, QUIC, protección de voz, compartir con la red doméstica, actualizaciones, informe de conexión, registros |
+| **Velocidad** | Prueba de velocidad, comparación con y sin protección, últimos resultados |
+| **Ajustes** | Idioma, inicio, servicio, autorreparación, protección contra cortes falsos, perfiles por red, DNS, QUIC, protección de voz, compartir con la red doméstica, actualizaciones, informe de conexión, registros |
 
-Cerrar el panel no cierra la aplicación; sigue funcionando en la bandeja. Para salir, haz clic derecho en el icono de la bandeja y elige **Salir**. Con el panel abierto, `Ctrl+1`…`Ctrl+4` cambian de pestaña.
+Cerrar el panel no cierra la aplicación; sigue funcionando en la bandeja. Para salir, haz clic derecho en el icono de la bandeja y elige **Salir**. Con el panel abierto, `Ctrl+1`…`Ctrl+5` cambian de pestaña.
 
 ### Añadir otro programa
 
@@ -231,19 +261,21 @@ El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall,
 
 - La salida va a `build\`. Los archivos de WinDivert se verifican y se colocan en `build\x64` y `build\x86`.
 - Para ejecutarla directamente desde `build\`, copia `WinDivert.dll` y `WinDivert64.sys` (en Windows de 32 bits, `WinDivert32.sys` de la carpeta `x86`) junto al exe. Por seguridad, **Servicio de Windows** e **Iniciar con Windows** solo se pueden activar en una aplicación instalada en `Program Files`, porque inician la aplicación con permisos de administrador.
-- `-Package` crea el paquete `dist\EclipseConnection-1.1.0.zip` y muestra su SHA-256.
+- `-Package` crea el paquete `dist\EclipseConnection-1.2.0.zip` y muestra su SHA-256.
 - La compilación usa el compilador de .NET Framework incluido en Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.1.0`), el paquete se sube automáticamente a GitHub Releases.
+- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.2.0`), el paquete se sube automáticamente a GitHub Releases.
 
 ### Estructura del proyecto
 
 ```
 assets/            Icono y logotipo
 scripts/           Scripts de compilación e instalación (lang.ps1 contiene los textos de instalación)
-src/Engine.cs      Motor de paquetes: división TLS, señuelos, DNS, QUIC, vigilancia de estado
+src/Engine.cs      Motor de paquetes: división, señuelos, DNS, QUIC, protección contra RST falsos, vigilancia de estado
 src/Host.cs        Ejecuta el motor con autorreparación, perfiles por red y uso compartido
 src/Strategy.cs    Métodos y recomendaciones por proveedor
-src/Prober.cs      Prueba automática
+src/Prober.cs      Prueba automática y análisis a fondo
+src/SpeedTest.cs   Prueba de velocidad de Internet
+src/Latency.cs     Latencia de Discord en vivo
 src/Report.cs      Informe de conexión
 src/Network.cs     Identificación de redes y perfiles por red
 src/Lan.cs         Compartir con la red doméstica: servidor DNS, proxy SNI, regla del firewall
@@ -252,7 +284,7 @@ src/Lang.cs        Textos en inglés, turco y español
 src/Doh.cs         Cliente DNS sobre HTTPS
 src/Dns.cs         Mensajes DNS y caché
 src/Owners.cs      Averigua a qué programa pertenece una conexión
-src/Tls.cs         Análisis de TLS ClientHello y saludo señuelo
+src/Tls.cs         Análisis de TLS ClientHello y HTTP, peticiones señuelo
 src/Packet.cs      Cabeceras IPv4/IPv6, TCP y UDP
 src/Native.cs      Definiciones de WinDivert y de la API de Windows
 src/ServiceHost.cs Servicio de Windows
@@ -272,7 +304,7 @@ WinDivert es un controlador que puede capturar y modificar paquetes de red, por 
 No las ejecutes a la vez. Ambas herramientas intentan modificar los mismos paquetes y las conexiones se rompen. Eclipse Connection no se activa mientras `goodbyedpi.exe` o `winws.exe` (zapret) estén en ejecución y muestra un aviso. En modo servicio, la protección se activa sola en menos de un minuto después de cerrar la otra herramienta. Si instalaste GoodbyeDPI como servicio, quita primero ese servicio con su propio script de desinstalación. Un controlador WinDivert 2.x que haya dejado otra herramienta no da problemas. Si sigue cargado un controlador 1.x antiguo, la aplicación lo detiene y lo vuelve a intentar; si no lo consigue, el panel muestra el error `654` y basta con reiniciar el equipo.
 
 **¿Afecta al ping o a la velocidad de descarga?**
-No. El tráfico no pasa por ningún otro servidor. Solo se procesa el primer paquete de cada conexión.
+No. El tráfico no pasa por ningún otro servidor. Solo se procesa el primer paquete de cada conexión. Para comprobarlo, usa **Velocidad → Comparar con y sin**.
 
 **Discord se abre pero el chat de voz no conecta.**
 Activa **Ajustes → Protección de voz**.
@@ -284,10 +316,10 @@ Comprueba que la aplicación muestra la dirección del PC en verde, que Windows 
 Sí. El PC nunca emite Wi-Fi; eso lo hace el módem. Conecta el PC al módem o router con un cable Ethernet, conecta el teléfono a la Wi-Fi del módem y sigue los pasos anteriores. La única configuración que no funciona es la de un PC que marca la conexión a Internet él mismo (conexión PPPoE en el PC con el módem en modo puente): entonces no hay red doméstica entre el PC y los demás dispositivos, y la aplicación muestra "No hay red doméstica".
 
 **Ningún método funciona.**
-Cambia el proveedor de **DNS seguro**, repite la prueba y después genera un **informe de conexión**: su resumen indica si el bloqueo es a nivel de DNS, SNI o IP. Un bloqueo por IP no se puede resolver modificando paquetes localmente; hace falta una VPN.
+Prueba primero **Métodos → Análisis a fondo**. Si no basta, cambia el proveedor de **DNS seguro**, repite la prueba y después genera un **informe de conexión**: su resumen indica si el bloqueo es a nivel de DNS, SNI o IP. Un bloqueo por IP no se puede resolver modificando paquetes localmente; hace falta una VPN.
 
 **Algunas webs van más lentas.**
-Por defecto solo se ven afectados los programas de la lista. Si **Aplicar también en navegadores** está activado y un navegador va lento, prueba un método sin señuelos TTL (División ligera, Orden inverso).
+Por defecto solo se ven afectados los programas de la lista. Si **Aplicar también en navegadores** está activado y un navegador va lento, prueba un método sin señuelos TTL (División ligera, Orden inverso, Secuencia solapada).
 
 **Aparece un error de que no se pudo cargar el controlador.**
 El código de error del panel indica el motivo: `577` no se pudo verificar la firma del controlador, `1275` un software de seguridad bloqueó el controlador, `1753` el servicio Motor de filtrado de base (BFE) de Windows no está en ejecución. WinDivert está firmado y funciona con el Arranque seguro (Secure Boot) activado.
@@ -297,11 +329,11 @@ En `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 
 ## Seguridad y privacidad
 
-- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord durante la prueba automática, la autorreparación y el informe de conexión, y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones.
+- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord durante la prueba automática, el análisis a fondo, la autorreparación y el informe de conexión, el ping a `gateway.discord.gg` mientras la pestaña **Conexión** está abierta, —solo cuando la inicias— la prueba de velocidad con `speed.cloudflare.com` y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones. Durante la prueba de velocidad Cloudflare ve tu dirección IP como cualquier web que visites; los resultados se guardan solo en tu PC.
 - La función de compartir con la red doméstica está desactivada por defecto. Cuando está activa, solo escucha en direcciones privadas, solo responde a dispositivos de la misma subred local, solo reenvía los dominios de tu lista y la regla del firewall de Windows se limita a la aplicación, a la subred local y a las redes privadas.
 - La aplicación se instala en `Program Files` y sus ajustes se guardan en una carpeta en la que solo pueden escribir los administradores, así que un usuario sin privilegios no puede manipular archivos que se ejecutan como administrador.
 - Cada archivo descargado durante la instalación se verifica: hashes SHA-256 fijos para WinDivert y la firma Authenticode de Microsoft para .NET Framework.
-- El motor de paquetes solo captura paquetes salientes. El tráfico entrante se lee de una copia, solo para medir la distancia (TTL) y el estado de las conexiones; nunca se retiene ni se modifica. El filtro usa `!impostor` para que el motor nunca vuelva a capturar sus propios paquetes.
+- De los paquetes salientes, el motor solo captura los indicados arriba. El tráfico entrante se lee de una copia, solo para medir la distancia (TTL) y el estado de las conexiones. La única excepción es la protección contra cortes falsos: se comprueban los paquetes RST que llegan de los puertos 443 y 80, se descartan los falsificados y los demás se entregan sin cambios. Los paquetes entrantes con datos nunca se retienen ni se modifican. El filtro usa `!impostor` para que el motor nunca vuelva a capturar sus propios paquetes.
 - El informe de conexión no contiene la IP local, el nombre del equipo ni el nombre de usuario. Los registros y los nombres de red guardados se quedan en tu PC.
 
 ## Licencia

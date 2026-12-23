@@ -1,16 +1,17 @@
-## Eclipse Connection 1.1.0
+## Eclipse Connection 1.2.0
 
 **English** · [Türkçe](#türkçe) · [Español](#español)
 
 ### What's new
 
-- **Self-healing protection:** watches whether Discord connections succeed and, if they keep failing, re-tests in the background and switches to a working method.
-- **Per-network profiles:** remembers the best method for every Wi-Fi or network and applies it automatically.
-- **Home network sharing:** phones, tablets and consoles on your home network can reach Discord and your added programs through this PC (set the PC as their DNS server). The PC can be on Wi-Fi or an Ethernet cable.
-- **Connection report:** diagnoses DNS, the type of block and every method, with a plain-language summary and no personal data.
-- **Update check:** manual by default; optional daily check that tells you when a new version is out.
-- **Languages:** English, Turkish and Spanish, picked from the Windows language and changeable in Settings.
-- Setup messages follow the Windows language. The uninstaller also removes the firewall rule.
+- **5 new bypass methods:** Mirror Hello, Wrapped Split, Signed Decoy, Silent Decoy and Sequence Overlap, for a total of 12 built-in methods.
+- **Deep scan:** tries more than 60 combinations on your line, compares the ones that work and saves the best as your custom method.
+- **Speed test:** download, upload, ping and jitter inside the app, with the last 10 results and a one-click comparison of protection on and off.
+- **Live Discord latency:** ping, jitter and loss with a small graph on the Connection tab.
+- **Better filtering:** unencrypted HTTP requests of target programs are covered too, and disconnect (RST) packets forged by the network are recognized and ignored.
+- **More reliable test:** a method is marked as working only after it connects to all Discord servers twice in a row. Running tests can be stopped.
+- **Custom method:** MD5 signature, missing ACK, mirrored hello, wrapping, sequence overlap and the `end` split point.
+- The "new version available" notice that kept showing up in 1.1.1 is fixed.
 
 **Upgrade:** extract the zip and run `Kur.bat`. Your settings, programs and service mode are kept.
 
@@ -18,13 +19,14 @@
 
 ### Türkçe
 
-- **Kendi kendini onaran koruma:** Discord bağlantılarının başarılı olup olmadığını izler; art arda başarısız olursa arka planda yeniden test eder ve çalışan yönteme geçer.
-- **Ağa göre profil:** her Wi-Fi veya ağ için en iyi yöntemi hatırlar ve kendiliğinden uygular.
-- **Ev ağı paylaşımı:** ev ağındaki telefon, tablet ve konsollar Discord'a ve eklediğin programlara bu bilgisayar üzerinden erişebilir (cihazın DNS'ini bilgisayar yap). Bilgisayar Wi-Fi ile ya da Ethernet kablosuyla bağlı olabilir.
-- **Bağlantı raporu:** DNS'i, engelin türünü ve tüm yöntemleri tanılar; sade bir özet verir, kişisel veri içermez.
-- **Güncelleme denetimi:** varsayılan olarak elle; isteğe bağlı günlük denetim yeni sürüm çıktığında haber verir.
-- **Diller:** İngilizce, Türkçe ve İspanyolca; Windows diline göre seçilir, Ayarlar'dan değiştirilebilir.
-- Kurulum mesajları Windows diline göre gösterilir. Kaldırıcı güvenlik duvarı kuralını da siler.
+- **5 yeni engel aşma yöntemi:** Ayna Kimlik, Sarmalı Bölme, İmzalı Yem, Sessiz Yem ve Örtüşen Sıra. Toplam 12 hazır yöntem oldu.
+- **Derin tarama:** hattında 60'tan fazla ayar birleşimini dener, çalışanları karşılaştırır ve en iyisini özel yöntem olarak kaydeder.
+- **Hız testi:** programın içinden indirme, yükleme, ping ve dalgalanma ölçümü; son 10 sonuç ve koruma açık/kapalı karşılaştırması.
+- **Canlı Discord gecikmesi:** Bağlantı sekmesinde küçük bir grafikle ping, dalgalanma ve kayıp.
+- **Daha iyi filtreleme:** hedef programların şifresiz HTTP istekleri de kapsanır; ağın araya soktuğu sahte bağlantı kesme (RST) paketleri tanınır ve yok sayılır.
+- **Daha güvenilir test:** bir yöntem ancak tüm Discord sunucularına art arda iki kez bağlanırsa çalışıyor sayılır. Süren testler durdurulabilir.
+- **Özel yöntem:** MD5 imzası, ACK'siz paket, kopya istek, sarma, sıra örtüşmesi ve `end` bölme noktası.
+- 1.1.1'de sürekli çıkan "yeni sürüm var" uyarısı düzeltildi.
 
 **Güncelleme:** zip'i çıkar ve `Kur.bat` dosyasını çalıştır. Ayarların, programların ve servis modun korunur.
 
@@ -32,12 +34,13 @@
 
 ### Español
 
-- **Protección autorreparable:** vigila si las conexiones de Discord tienen éxito y, si fallan repetidamente, vuelve a probar en segundo plano y cambia a un método que funcione.
-- **Perfiles por red:** recuerda el mejor método para cada Wi-Fi o red y lo aplica automáticamente.
-- **Compartir en red doméstica:** teléfonos, tabletas y consolas de tu red doméstica pueden acceder a Discord y a tus programas añadidos a través de este PC (usando el PC como servidor DNS). El PC puede estar en Wi-Fi o con cable Ethernet.
-- **Informe de conexión:** diagnostica el DNS, el tipo de bloqueo y cada método, con un resumen claro y sin datos personales.
-- **Buscar actualizaciones:** manual por defecto; comprobación diaria opcional que avisa cuando sale una nueva versión.
-- **Idiomas:** inglés, turco y español, según el idioma de Windows y modificable en Ajustes.
-- Los mensajes de instalación siguen el idioma de Windows. El desinstalador también elimina la regla del firewall.
+- **5 métodos nuevos:** Saludo espejo, División envuelta, Señuelo firmado, Señuelo silencioso y Secuencia solapada; en total, 12 métodos integrados.
+- **Análisis a fondo:** prueba más de 60 combinaciones en tu línea, compara las que funcionan y guarda la mejor como método personalizado.
+- **Prueba de velocidad:** descarga, subida, ping y variación dentro de la aplicación, con los últimos 10 resultados y comparación con y sin protección en un clic.
+- **Latencia de Discord en vivo:** ping, variación y pérdida con un pequeño gráfico en la pestaña Conexión.
+- **Mejor filtrado:** también se cubren las peticiones HTTP sin cifrar de los programas de destino, y se reconocen e ignoran los paquetes de desconexión (RST) falsificados por la red.
+- **Prueba más fiable:** un método solo se marca como válido si conecta dos veces seguidas con todos los servidores de Discord. Las pruebas en curso se pueden detener.
+- **Método personalizado:** firma MD5, sin ACK, saludo copiado, envoltura, secuencia solapada y el punto de división `end`.
+- Corregido el aviso de "nueva versión" que aparecía siempre en 1.1.1.
 
 **Actualizar:** extrae el zip y ejecuta `Kur.bat`. Se conservan tus ajustes, programas y el modo de servicio.

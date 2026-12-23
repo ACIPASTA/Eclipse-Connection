@@ -8,7 +8,7 @@ $root = Split-Path -Parent $here
 . (Join-Path $here 'lang.ps1')
 . (Join-Path $here 'windivert.ps1')
 
-$version = '1.1.0'
+$version = '1.2.0'
 $out = Join-Path $root 'build'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 

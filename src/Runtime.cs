@@ -8,6 +8,7 @@ namespace EclipseConnection
         readonly EngineHost host = new EngineHost();
         string lastError = "";
         bool serviceMode;
+        bool pausedService;
 
         public Runtime()
         {
@@ -42,6 +43,7 @@ namespace EclipseConnection
                 {
                     if (serviceMode)
                     {
+                        pausedService = false;
                         if (ServiceTools.Running()) ServiceTools.Command(EclipseService.CommandReload);
                         else ServiceTools.Start();
                         return;
@@ -64,6 +66,7 @@ namespace EclipseConnection
             {
                 if (serviceMode)
                 {
+                    pausedService = false;
                     ServiceTools.Stop();
                     return;
                 }
@@ -154,7 +157,11 @@ namespace EclipseConnection
                 if (serviceMode)
                 {
                     bool was = ServiceTools.Running();
-                    if (was) ServiceTools.Stop();
+                    if (was)
+                    {
+                        pausedService = true;
+                        ServiceTools.Stop();
+                    }
                     return was;
                 }
                 bool active = host.Active;
@@ -168,6 +175,7 @@ namespace EclipseConnection
             lock (gate)
             {
                 if (!serviceMode) host.Stop(true);
+                else if (pausedService && !ServiceTools.Running()) ServiceTools.Start();
             }
         }
     }

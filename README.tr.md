@@ -36,8 +36,12 @@
 | Özellik | Açıklama |
 |---|---|
 | Sade panel | Tek güç düğmesi, sağlayıcı seçimi, etkin yöntem kartı ve otomatik test aynı ekranda |
-| 7 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları ve sıra elle ayarlanabilir |
+| 12 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları, sıra, kopya istek, sarma ve sıra örtüşmesi elle ayarlanabilir |
 | Otomatik test | Discord sunucularına gerçek TLS bağlantısı kurarak her yöntemi ölçer, en iyisini **EN İYİ** etiketiyle öne çıkarır ve seçer |
+| Derin tarama | Hazır yöntemler yetmezse 60'tan fazla ayar birleşimini hattında dener, çalışanları karşılaştırır ve en iyisini özel yöntem olarak kaydeder |
+| Sahte kesinti koruması | Ağın araya soktuğu sahte bağlantı kesme (RST) paketlerini tanır ve yok sayar |
+| Hız testi | İndirme, yükleme, ping ve dalgalanma ölçümü. Son 10 sonuç saklanır, koruma açık ve kapalıyken fark tek tıkla karşılaştırılır |
+| Canlı Discord gecikmesi | Bağlantı sekmesinde Discord'a olan ping, dalgalanma ve kayıp küçük bir grafikle gösterilir |
 | Kendi kendini onaran koruma | Hedef bağlantıların başarılı olup olmadığını izler. Art arda başarısız olursa arka planda yeniden test eder ve çalışan yönteme geçer |
 | Ağa göre profil | Her Wi-Fi veya ağ için en iyi yöntemi hatırlar, ağlar arasında geçince kendiliğinden değiştirir |
 | Ev ağı paylaşımı | Aynı ağdaki telefon, tablet ve konsollar bu bilgisayarı DNS sunucusu olarak kullanıp hedef uygulamalara erişir |
@@ -61,9 +65,11 @@ Türkiye'deki Discord engeli iki noktada uygulanır:
 
 Eclipse Connection, [WinDivert](https://reqrypt.org/windivert.html) sürücüsüyle yalnızca şu paketleri yakalar:
 
-- **TLS ClientHello:** Hedef programın ilk paketinden önce sahte bir el sıkışma (SNI: `www.google.com`) gönderilir. Sahte paket DPI cihazına ulaşır ama sunucuya ulaşmaz: düşük TTL, bozuk sağlama toplamı ya da geçersiz sıra numarası sayesinde yolda düşer veya sunucu tarafından yok sayılır. Gerçek paket ayrıca parçalara bölünür ve gerekirse ters sırada gönderilir. DPI cihazı sahte adı görür, sunucu ise gerçek isteği birleştirir.
+- **TLS ClientHello:** Hedef programın ilk paketinden önce sahte bir el sıkışma (SNI: `www.google.com`) gönderilir. Sahte paket DPI cihazına ulaşır ama sunucuya ulaşmaz: düşük TTL, bozuk sağlama toplamı, geçersiz sıra numarası, MD5 imzası ya da eksik ACK bayrağı sayesinde yolda düşer veya sunucu tarafından yok sayılır. Bazı yöntemlerde sahte paket, gerçek isteğin adı değiştirilmiş bir kopyasıdır; böylece DPI cihazı onu boyutundan ya da içeriğinden ayırt edemez. Gerçek paket ayrıca parçalara bölünür ve gerekirse ters sırada gönderilir. DPI cihazı sahte adı görür, sunucu ise gerçek isteği birleştirir.
 - **DNS:** Hedef alan adlarına giden sorgular DNS-over-HTTPS ile çözülür ve yanıt doğrudan programa iletilir. Sonuçlar süresi dolana kadar önbellekte tutulur. Hiçbir DoH sunucusuna ulaşılamazsa sorgu, operatörlerin karışmadığı alternatif portlardaki çözücülere sorulur: Quad9 `9.9.9.9:9953`, ardından Yandex `77.88.8.8:1253` (GoodbyeDPI-Turkey'in kullandığı yöntem).
+- **HTTP:** Hedef programların şifresiz (80 numaralı port) isteklerindeki `Host` satırı da aynı yöntemlerle gizlenir.
 - **QUIC:** Hedef programların QUIC başlangıç paketleri düşürülür.
+- **Sahte RST:** 443 ve 80 numaralı portlardan gelen bağlantı kesme paketleri denetlenir (aşağıya bak).
 
 Bağlantı kurulduktan sonraki tüm veri (mesajlar, görüntü, ses, dosyalar) olduğu gibi akar, uygulama ona dokunmaz. Bu yüzden ping ve hız değişmez.
 
@@ -72,6 +78,24 @@ Sahte paketlerin TTL değeri, **Eclipse Uyarlamalı** ve **Otomatik TTL** yönte
 ### Kendi kendini onaran koruma
 
 Koruma açıkken motor, biçimlendirdiği el sıkışmalara gelen yanıtları pasif olarak izler: TLS ServerHello gelirse yöntem çalışıyordur; sıfırlama (RST) ya da altı saniyelik sessizlik başarısızlık sayılır. Art arda üç başarısızlıkta (açılıştan ve ağ değişiminden sonra kısa bir bekleme süresiyle) uygulama yöntem testini arka planda çalıştırır, mevcut yöntem hâlâ çalışıyorsa onu korur, çalışmıyorsa en iyi çalışan yönteme geçer ve bildirim gösterir. En fazla 10 dakikada bir (başarısız denemeden sonra 30 dakikada bir) yeniden dener. Yalnızca bildirim almak istersen **Ayarlar → Koruma** bölümünden kapatabilirsin.
+
+### Derin tarama
+
+**Yöntemler → Derin tarama**, hazır yöntemlerin çalışmadığı ya da daha iyisini aradığın durumlar içindir. Farklı TTL değerleri, sahte paket türleri, bölme noktaları ve sıraları birleştirip 60'tan fazla ayarı Discord sunucularına karşı tek tek dener. Çalışanların en iyi sekizi üçer tur daha ölçülür; sınırda çalışan ayarlar yerine güvenli payı olanlar tercih edilir. Kazanan **Özel** yönteme kaydedilir ve seçilir. Tarama sırasında koruma duraklatılır, istediğin an **Durdur** ile kesebilirsin. Durdurursan mevcut yöntemin değişmez.
+
+### Sahte kesinti koruması
+
+Bazı DPI cihazları bağlantıyı, sunucudan geliyormuş gibi görünen sahte bir RST paketiyle keser. Bu paketin kat ettiği yol sunucununkinden farklı olduğu için TTL değeri de farklıdır. Uygulama, sunucunun SYN-ACK paketindeki TTL ile RST paketindeki TTL'i karşılaştırır; fark üçten büyükse paketi düşürür. Yalnızca uygulamanın az önce işlediği hedef bağlantılara uygulanır, diğer tüm RST paketleri anında ve değiştirilmeden iletilir. Bazı DPI cihazları sahte pakete sunucunun TTL değerini kopyalar (geliştirme hattındaki de böyledir); orada bu korumanın etkisi olmaz, işi engel aşma yöntemleri yapar. **Ayarlar → Koruma** bölümünden kapatılabilir.
+
+### Hız testi
+
+**Hız** sekmesi internet hızını programın içinden ölçer: önce ping ve dalgalanma, ardından yaklaşık sekizer saniye indirme ve yükleme. Ölçüm sunucusu Cloudflare'dir (`speed.cloudflare.com`) ve yalnızca **Başlat** düğmesine bastığında bağlanılır. Test hıza göre 10–750 MB veri kullanır, bu yüzden kotalı hatlarda dikkatli ol.
+
+**Açık/kapalı karşılaştır**, hızı önce koruma açıkken, sonra koruma kısa süre duraklatılmışken ölçer ve farkı gösterir. Birkaç yüzdelik farklar hattın olağan dalgalanmasıdır. Son 10 sonuç tarih ve koruma durumuyla bilgisayarında saklanır, **Temizle** ile silinir.
+
+### Canlı Discord gecikmesi
+
+Panel açık ve **Bağlantı** sekmesi görünürken iki saniyede bir `gateway.discord.gg` adresine ping atılır; ortanca gecikme, dalgalanma ve kayıp gösterilir. Panel kapalıyken ölçüm yapılmaz. Sesli sohbet sunucuları bölgeye göre değiştiğinden Discord'un ses ekranındaki ping farklı olabilir.
 
 ### Ağa göre profil
 
@@ -92,7 +116,7 @@ Bir cihazı bağlamak için:
 1. Cihazı bilgisayarın bağlı olduğu modeme Wi-Fi ya da kabloyla bağla (misafir ağı olmasın).
 2. Cihazın DNS'ini uygulamada gösterilen bilgisayar adresi yap (Android: **Wi-Fi → IP ayarları → Statik → DNS 1**; iPhone: **Wi-Fi → (i) → DNS'i Yapılandır → Elle**; başka bir bilgisayar veya konsol: IPv4 / DNS ayarları). Tüm cihazlar için tek seferde ayarlamak istersen modemin DHCP ayarlarında DNS sunucusu olarak bilgisayarın adresini gir.
 3. Cihazda Özel DNS'i (Android) ve varsa VPN'i kapat.
-4. Uygulamayı tamamen kapatıp yeniden aç.
+4. Uygulamayı tamamen kapatıp yeniden aç. Cihaz önbelleğe aldığı eski adresleri unutana kadar bağlanması bir iki dakika sürebilir; yine bağlanmazsa cihazın Wi-Fi'ını kapatıp aç.
 
 Notlar: bilgisayar açık ve koruma etkin kalmalı. Yalnızca listendeki uygulamaların bağlantıları bilgisayardan geçer; geri kalan her şey doğrudan bağlanır. Sesli sohbet diğer cihazlarda çalışmayabilir. Windows ağı **Özel** olarak görmeli (güvenlik duvarı kuralı özel ağlar ve yerel alt ağ ile sınırlıdır); ağ **Ortak** ise uygulama uyarır. Değiştirmek için: **Ayarlar → Ağ ve İnternet → Ethernet → Ağ profili türü → Özel ağ** (Wi-Fi'da: **Wi-Fi → ağın → Ağ profili türü**). Modemden bilgisayara sabit adres (DHCP rezervasyonu) vermek, yeniden başlatmalardan sonra da kurulumun çalışmasını sağlar.
 
@@ -109,7 +133,7 @@ Sonunda sade bir özet verir. Rapor kişisel veri içermez (yerel IP, bilgisayar
 
 ## Yöntemler
 
-| Yöntem | Ne yapar | GoodbyeDPI'daki yaklaşık karşılığı |
+| Yöntem | Ne yapar | GoodbyeDPI / zapret'teki yaklaşık karşılığı |
 |---|---|---|
 | **Eclipse Uyarlamalı** | Uzaklığa göre hesaplanan TTL'li sahte paket (hesaplanamazsa TTL 5), 2. bayttan ve SNI ortasından bölme, ters sıra | `-5 --set-ttl 5` ve ek SNI bölmesi |
 | **Klasik TTL 5** | TTL 5 sahte paket, 2. bayttan bölme, ters sıra | `--set-ttl 5 -e 2 --reverse-frag` |
@@ -118,9 +142,14 @@ Sonunda sade bir özet verir. Rapor kişisel veri içermez (yerel IP, bilgisayar
 | **Kısa TTL 3** | Yalnızca TTL 3 sahte paket, bölme yok | `--set-ttl 3` |
 | **Hafif Bölme** | Sahte paket yok, SNI ortasından tek bölme | `-e` bölmesi |
 | **Ters Sıra** | Sahte paket yok, çoklu bölme ve ters sıra | `--reverse-frag` |
-| **Özel** | Tüm ayarlar elle: sahte paket türü, TTL (1–20), tekrar (1–5), bölme noktaları (`2,sni` gibi), ters sıra | — |
+| **Ayna Kimlik** | Gerçek isteğin rastgele adlı kopyası sahte paket olur, uzaklığa göre TTL, çoklu bölme ve ters sıra | zapret `fake` + `--dpi-desync-fake-tls-mod` |
+| **Sarmalı Bölme** | Gerçek isteğin her parçası iki sahte parçanın arasında gönderilir | zapret `fakedsplit` |
+| **İmzalı Yem** | TCP MD5 imzası taşıyan sahte paket; sunucu imzayı beklemediği için yok sayar, uzaklıktan bağımsızdır | zapret `--dpi-desync-fooling=md5sig` |
+| **Sessiz Yem** | ACK bayrağı olmayan sahte paket; sunucu yok sayar, uzaklıktan bağımsızdır | zapret `--dpi-desync-fooling=datanoack` |
+| **Örtüşen Sıra** | Ayrı sahte paket yok; ilk parçanın önüne, sunucunun kırpıp attığı yem veri eklenir | zapret `--dpi-desync-split-seqovl` |
+| **Özel** | Tüm ayarlar elle: sahte paket türü, TTL (1–20), tekrar (1–5), bölme noktaları (`2,sni` gibi), ters sıra, kopya istek, sarma, sıra örtüşmesi | — |
 
-Özel yöntemde bölme noktası olarak bayt sırası (`1`–`1400`), `sni` (sunucu adının ortası) ve `host` (sunucu adının başı) kullanılabilir.
+Özel yöntemde bölme noktası olarak bayt sırası (`1`–`1400`), `host` (sunucu adının başı), `sni` (ortası) ve `end` (sonu) kullanılabilir.
 
 ## Sağlayıcıya göre öneriler
 
@@ -128,16 +157,16 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 | Sağlayıcı | Öneri sırası |
 |---|---|
-| Bilmiyorum / Diğer | Eclipse Uyarlamalı → Klasik TTL 5 → Otomatik TTL → Kısa TTL 3 |
-| Türk Telekom | Klasik TTL 5 → Eclipse Uyarlamalı → Otomatik TTL → Kısa TTL 3 |
-| Turkcell Superonline | Otomatik TTL → Derin Karıştırma → Kısa TTL 3 → Eclipse Uyarlamalı |
-| Vodafone Net | Klasik TTL 5 → Eclipse Uyarlamalı → Derin Karıştırma → Otomatik TTL |
-| TurkNet | Eclipse Uyarlamalı → Hafif Bölme → Ters Sıra → Klasik TTL 5 |
-| Kablonet / Türksat | Eclipse Uyarlamalı → Klasik TTL 5 → Otomatik TTL → Derin Karıştırma |
-| Millenicom, D-Smart ve diğer altyapılar | Klasik TTL 5 → Eclipse Uyarlamalı → Otomatik TTL → Kısa TTL 3 |
-| Mobil hat veya modem | Eclipse Uyarlamalı → Derin Karıştırma → Klasik TTL 5 → Otomatik TTL |
+| Bilmiyorum / Diğer | Eclipse Uyarlamalı → Klasik TTL 5 → Ayna Kimlik → Otomatik TTL |
+| Türk Telekom | Klasik TTL 5 → Eclipse Uyarlamalı → Ayna Kimlik → Otomatik TTL |
+| Turkcell Superonline | Otomatik TTL → Ayna Kimlik → Derin Karıştırma → İmzalı Yem |
+| Vodafone Net | Klasik TTL 5 → Eclipse Uyarlamalı → Ayna Kimlik → İmzalı Yem |
+| TurkNet | Eclipse Uyarlamalı → Hafif Bölme → Ayna Kimlik → Ters Sıra |
+| Kablonet / Türksat | Eclipse Uyarlamalı → Klasik TTL 5 → Ayna Kimlik → Otomatik TTL |
+| Millenicom, D-Smart ve diğer altyapılar | Klasik TTL 5 → Eclipse Uyarlamalı → Ayna Kimlik → Otomatik TTL |
+| Mobil hat veya modem | Eclipse Uyarlamalı → Ayna Kimlik → Derin Karıştırma → İmzalı Yem |
 
-> Geliştirme sırasında Türkiye'deki bir ev hattında yapılan ölçümde, DPI cihazının SNI'de `discord.com` görünce 10–15 ms içinde bağlantıyı sıfırladığı, TTL değeri 3 ile 8 arasındaki sahte paketlerin bunu aştığı, tek başına bölmenin ve bozuk sağlama toplamlı sahte paketlerin ise aşamadığı görüldü. Bu sıralar o ölçüm ve topluluk deneyimlerinden derlenmiş başlangıç noktalarıdır. Operatörler DPI ayarlarını sık değiştirir ve aynı operatörde bile bölgeye göre fark olabilir. Kesin sonuç için panelde **En iyi yöntemi otomatik bul** düğmesine bas. Test, bağlantında çalışan yöntemler arasından listede en önde olanı seçer ve sonuçları **Yöntemler** sekmesinde milisaniye olarak gösterir.
+> Geliştirme sırasında Türkiye'deki bir ev hattında yapılan ölçümde, DPI cihazının SNI'de `discord.com` görünce 10–15 ms içinde bağlantıyı sıfırladığı, TTL değeri 3 ile 8 arasındaki ve MD5 imzalı sahte paketlerin bunu aştığı görüldü: Eclipse Uyarlamalı, Klasik TTL 5, Otomatik TTL, Kısa TTL 3, Ayna Kimlik, Sarmalı Bölme ve İmzalı Yem 36 denemenin 36'sında bağlandı. Tek başına bölme, ters sıra veya sıra örtüşmesi ile bozuk sağlama toplamlı ve ACK'siz sahte paketler o hatta aşamadı; diğer operatörler farklı cihazlar kullandığı için bunlar da listede yer alır. Bu sıralar o ölçüm ve topluluk deneyimlerinden derlenmiş başlangıç noktalarıdır. Operatörler DPI ayarlarını sık değiştirir ve aynı operatörde bile bölgeye göre fark olabilir. Kesin sonuç için panelde **En iyi yöntemi otomatik bul** düğmesine bas. Test, bağlantında çalışan yöntemler arasından listede en önde olanı seçer ve sonuçları **Yöntemler** sekmesinde milisaniye olarak gösterir.
 
 ## Kurulum
 
@@ -145,11 +174,11 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 ### Hazır paketle (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.1.0.zip` dosyasını indir ve bir klasöre çıkar.
+1. [Releases](../../releases) sayfasından `EclipseConnection-1.2.0.zip` dosyasını indir ve bir klasöre çıkar.
 2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
 3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
-1.0.0'dan güncelleme: yeni `Kur.bat` dosyasını çalıştırman yeterli. Ayarların, programların ve servis modun korunur.
+Önceki sürümden güncelleme: yeni `Kur.bat` dosyasını çalıştırman yeterli. Ayarların, programların ve servis modun korunur.
 
 ### Kaynak koddan
 
@@ -172,11 +201,12 @@ Kurulum mesajları Windows diline göre (İngilizce, Türkçe veya İspanyolca) 
 | Sekme | İçerik |
 |---|---|
 | **Bağlantı** | Güç düğmesi, sağlayıcı seçimi, etkin yöntem ve otomatik test |
-| **Yöntemler** | Tüm yöntemler, test sonuçları, **EN İYİ** ve **ÖNERİLEN** etiketleri, özel yöntem düzenleyicisi |
+| **Yöntemler** | Tüm yöntemler, test sonuçları, **EN İYİ** ve **ÖNERİLEN** etiketleri, derin tarama, özel yöntem düzenleyicisi |
 | **Programlar** | Tünellenen programlar. Her biri tek tıkla açılıp kapatılır, yenileri eklenir |
-| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, ağ profilleri, DNS, QUIC, ses koruması, ev ağı paylaşımı, güncellemeler, bağlantı raporu, günlük kayıtları |
+| **Hız** | İnternet hız testi, koruma açık/kapalı karşılaştırması ve son sonuçlar |
+| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, sahte kesinti koruması, ağ profilleri, DNS, QUIC, ses koruması, ev ağı paylaşımı, güncellemeler, bağlantı raporu, günlük kayıtları |
 
-Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+4` sekmeler arasında geçiş yapar.
+Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+5` sekmeler arasında geçiş yapar.
 
 ### Başka bir program eklemek
 
@@ -231,19 +261,21 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 
 - Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.1.0.zip` paketini üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.2.0.zip` paketini üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.1.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.2.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
 ```
 assets/            Simge ve logo
 scripts/           Derleme ve kurulum betikleri (lang.ps1 kurulum metinlerini içerir)
-src/Engine.cs      Paket motoru: TLS bölme, sahte paket, DNS, QUIC, sağlık izleme
+src/Engine.cs      Paket motoru: bölme, sahte paket, DNS, QUIC, sahte RST koruması, sağlık izleme
 src/Host.cs        Motoru kendini onarma, ağ profilleri ve paylaşımla çalıştırır
 src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
-src/Prober.cs      Otomatik test
+src/Prober.cs      Otomatik test ve derin tarama
+src/SpeedTest.cs   İnternet hız testi
+src/Latency.cs     Canlı Discord gecikmesi
 src/Report.cs      Bağlantı raporu
 src/Network.cs     Ağ tanıma ve ağa göre profiller
 src/Lan.cs         Ev ağı paylaşımı: DNS sunucusu, SNI aktarıcı, güvenlik duvarı kuralı
@@ -252,7 +284,7 @@ src/Lang.cs        İngilizce, Türkçe ve İspanyolca metinler
 src/Doh.cs         DNS-over-HTTPS istemcisi
 src/Dns.cs         DNS mesajları ve önbellek
 src/Owners.cs      Bağlantının hangi programa ait olduğunu bulma
-src/Tls.cs         TLS ClientHello ayrıştırma ve sahte el sıkışma
+src/Tls.cs         TLS ClientHello ve HTTP ayrıştırma, sahte istekler
 src/Packet.cs      IPv4/IPv6, TCP ve UDP başlıkları
 src/Native.cs      WinDivert ve Windows API tanımları
 src/ServiceHost.cs Windows servisi
@@ -272,7 +304,7 @@ WinDivert, ağ paketlerini yakalayıp değiştirebilen bir sürücü olduğu iç
 Aynı anda çalıştırma. İki araç aynı paketleri değiştirmeye çalışır ve bağlantı bozulur. Eclipse Connection, `goodbyedpi.exe` ya da `winws.exe` (zapret) çalışırken korumayı açmaz ve panelde uyarı gösterir. Servis modunda diğer araç kapatıldığında koruma bir dakika içinde kendiliğinden açılır. GoodbyeDPI'ı servis olarak kurduysan önce kendi kaldırma betiğiyle servisini kaldır. Diğer aracın bıraktığı WinDivert 2.x sürücüsü sorun çıkarmaz. Eski bir 1.x sürücü bellekte kaldıysa uygulama onu durdurup yeniden dener, bu da olmazsa panel `654` hatası gösterir ve bilgisayarı yeniden başlatman yeterlidir.
 
 **Ping'i ya da indirme hızını etkiler mi?**
-Hayır. Trafik başka bir sunucuya yönlendirilmez. Yalnızca bağlantı kurulurken gönderilen ilk paket işlenir.
+Hayır. Trafik başka bir sunucuya yönlendirilmez. Yalnızca bağlantı kurulurken gönderilen ilk paket işlenir. Kendin görmek için **Hız → Açık/kapalı karşılaştır** düğmesini kullanabilirsin.
 
 **Discord açılıyor ama sesli sohbete bağlanmıyor.**
 **Ayarlar → Ses bağlantısı koruması**'nı aç.
@@ -284,10 +316,10 @@ Uygulamanın bilgisayar adresini yeşil gösterdiğini, Windows'un ağı **Özel
 Evet. Bilgisayar Wi-Fi yayını yapmaz, bunu modem yapar. Bilgisayarı modeme Ethernet kablosuyla tak, telefonu modemin Wi-Fi'ına bağla ve yukarıdaki adımları izle. Çalışmayan tek düzen, internete bilgisayarın kendisinin bağlandığı durumdur (modem köprü modunda, bilgisayarda PPPoE bağlantısı): o zaman bilgisayarla diğer cihazlar arasında bir ev ağı yoktur ve uygulama "Ev ağı bulunamadı" der.
 
 **Hiçbir yöntem çalışmıyor.**
-**Güvenli DNS** sağlayıcısını değiştirip testi tekrarla, ardından bir **bağlantı raporu** oluştur: özeti engelin DNS, SNI ya da IP düzeyinde olduğunu gösterir. IP düzeyindeki bir engel yerel paket düzenlemesiyle aşılamaz, VPN gerekir.
+Önce **Yöntemler → Derin tarama**'yı dene. Olmazsa **Güvenli DNS** sağlayıcısını değiştirip testi tekrarla, ardından bir **bağlantı raporu** oluştur: özeti engelin DNS, SNI ya da IP düzeyinde olduğunu gösterir. IP düzeyindeki bir engel yerel paket düzenlemesiyle aşılamaz, VPN gerekir.
 
 **Bazı siteler yavaşladı.**
-Varsayılan olarak yalnızca listedeki programlar etkilenir. **Tarayıcılarda da uygula** açıksa ve tarayıcıda yavaşlık varsa TTL kullanmayan bir yöntem (Hafif Bölme, Ters Sıra) dene.
+Varsayılan olarak yalnızca listedeki programlar etkilenir. **Tarayıcılarda da uygula** açıksa ve tarayıcıda yavaşlık varsa TTL kullanmayan bir yöntem (Hafif Bölme, Ters Sıra, Örtüşen Sıra) dene.
 
 **Sürücü yüklenemedi hatası alıyorum.**
 Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
@@ -297,11 +329,11 @@ Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulan
 
 ## Güvenlik ve gizlilik
 
-- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, otomatik test, kendini onarma ve bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir.
+- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, otomatik test, kendini onarma ve bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları (derin tarama dahil), panelin **Bağlantı** sekmesi açıkken `gateway.discord.gg` adresine atılan ping, — yalnızca sen başlatırsan — `speed.cloudflare.com` ile yapılan hız testi ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir. Hız testinde Cloudflare, ziyaret ettiğin her site gibi IP adresini görür; sonuçlar yalnızca bilgisayarında saklanır.
 - Ev ağı paylaşımı varsayılan olarak kapalıdır. Açıkken yalnızca özel adreslerde dinler, yalnızca aynı yerel alt ağdaki cihazlara yanıt verir, yalnızca listendeki alan adlarını aktarır ve Windows güvenlik duvarı kuralı uygulamayla, yerel alt ağla ve özel ağlarla sınırlıdır.
 - Uygulama `Program Files` altına, ayarlar ise yalnızca yöneticilerin yazabildiği bir klasöre kurulur. Böylece yetkisiz bir kullanıcı yönetici olarak çalışan dosyaları değiştiremez.
 - Kurulumda indirilen her dosya doğrulanır: WinDivert için sabit SHA-256 özetleri, .NET Framework için Microsoft Authenticode imzası.
-- Paket motoru yalnızca giden paketleri yakalar. Gelen trafik yalnızca uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur, hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
+- Paket motoru giden paketlerden yalnızca yukarıda sayılanları yakalar. Gelen trafik, uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur. Tek istisna sahte kesinti korumasıdır: 443 ve 80 numaralı portlardan gelen RST paketleri denetlenir, sahte olanlar düşürülür, diğerleri değiştirilmeden iletilir. İçinde veri taşıyan gelen paketler hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
 - Bağlantı raporu yerel IP adresi, bilgisayar adı veya kullanıcı adı içermez. Günlükler ve kayıtlı ağ adları bilgisayarında kalır.
 
 ## Lisans

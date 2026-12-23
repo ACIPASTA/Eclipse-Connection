@@ -12,6 +12,7 @@ namespace EclipseConnection
         readonly Panel list = ScrollHost();
         readonly List<StrategyRow> rows = new List<StrategyRow>();
         readonly FlatButton test = new FlatButton(Lang.T("methods.testall"), true);
+        readonly FlatButton deep = new FlatButton(Lang.T("methods.deep"), false);
         readonly FlatButton custom = new FlatButton(Lang.T("methods.custom"), false);
 
         public StrategyPage(Controller ctl) : base(ctl)
@@ -30,7 +31,18 @@ namespace EclipseConnection
                 rows.Add(row);
                 list.Controls.Add(row);
             }
-            test.Click += delegate { Ctl.AutoTest(); };
+            test.Click += delegate
+            {
+                if (Ctl.Testing) Ctl.CancelTest();
+                else Ctl.AutoTest();
+            };
+            deep.Click += delegate
+            {
+                using (MessageDialog d = new MessageDialog(Lang.T("methods.deep"), Lang.F("scan.ask", Prober.Candidates().Count), Lang.T("rep.start"), true))
+                {
+                    if (d.ShowDialog(FindForm()) == DialogResult.OK) Ctl.DeepScan();
+                }
+            };
             custom.Click += delegate
             {
                 using (CustomDialog d = new CustomDialog(Ctl.Config.Custom))
@@ -40,7 +52,7 @@ namespace EclipseConnection
                     Ctl.ChooseStrategy("custom");
                 }
             };
-            Controls.AddRange(new Control[] { heading, info, list, test, custom });
+            Controls.AddRange(new Control[] { heading, info, list, test, deep, custom });
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -51,9 +63,12 @@ namespace EclipseConnection
             info.SetBounds(0, Theme.S(32), w, Theme.S(36));
             int footer = test.Height + Theme.S(12);
             list.SetBounds(0, Theme.S(74), w, ClientSize.Height - Theme.S(74) - footer);
-            int half = (w - Theme.S(10)) / 2;
-            test.SetBounds(0, ClientSize.Height - test.Height, half, test.Height);
-            custom.SetBounds(half + Theme.S(10), ClientSize.Height - custom.Height, w - half - Theme.S(10), custom.Height);
+            int gap = Theme.S(8);
+            int third = (w - gap * 2) / 3;
+            int top = ClientSize.Height - test.Height;
+            test.SetBounds(0, top, third, test.Height);
+            deep.SetBounds(third + gap, top, third, deep.Height);
+            custom.SetBounds((third + gap) * 2, top, w - (third + gap) * 2, custom.Height);
             Stack(list, rows.ConvertAll<Control>(delegate(StrategyRow r) { return r; }), 0);
         }
 
@@ -76,8 +91,10 @@ namespace EclipseConnection
                 row.Enabled = !Ctl.Busy;
                 row.Invalidate();
             }
-            test.Enabled = !Ctl.Busy && !Ctl.Status.Healing;
-            test.Text = Lang.T(Ctl.Testing ? "home.testingdots" : "methods.testall");
+            test.Enabled = Ctl.Testing || !Ctl.Busy && !Ctl.Status.Healing;
+            test.Text = Lang.T(Ctl.Testing ? "methods.stop" : "methods.testall");
+            deep.Enabled = !Ctl.Busy && !Ctl.Status.Healing;
+            if (Ctl.Testing) info.Set(Ctl.BusyText, Theme.Accent);
             custom.Enabled = !Ctl.Busy;
         }
     }
@@ -202,6 +219,7 @@ namespace EclipseConnection
         readonly ToggleSwitch dnsAll = new ToggleSwitch();
         readonly ToggleSwitch quic = new ToggleSwitch();
         readonly ToggleSwitch voice = new ToggleSwitch();
+        readonly ToggleSwitch reset = new ToggleSwitch();
         readonly ToggleSwitch everywhere = new ToggleSwitch();
         readonly ToggleSwitch lan = new ToggleSwitch();
         readonly FlatButton lanInfo = new FlatButton(Lang.T("set.show"), false);
@@ -235,6 +253,7 @@ namespace EclipseConnection
             items.Add(new SettingRow(Lang.T("set.service"), Lang.T("set.service.d"), service));
             items.Add(new SectionLabel(Lang.T("sec.protection")));
             items.Add(new SettingRow(Lang.T("set.heal"), Lang.T("set.heal.d"), heal));
+            items.Add(new SettingRow(Lang.T("set.reset"), Lang.T("set.reset.d"), reset));
             profilesRow = new SettingRow(Lang.T("set.profiles"), Lang.T("set.profiles.d"), profiles);
             items.Add(profilesRow);
             forgetRow = new SettingRow(Lang.T("set.forget"), "", forget);
@@ -278,6 +297,11 @@ namespace EclipseConnection
             heal.Toggled += delegate
             {
                 Ctl.Config.SelfHeal = heal.On;
+                Ctl.Save(true);
+            };
+            reset.Toggled += delegate
+            {
+                Ctl.Config.ResetGuard = reset.On;
                 Ctl.Save(true);
             };
             profiles.Toggled += delegate
@@ -387,6 +411,7 @@ namespace EclipseConnection
             autoconnect.On = cfg.AutoConnect;
             service.On = Ctl.Runtime.ServiceMode;
             heal.On = cfg.SelfHeal;
+            reset.On = cfg.ResetGuard;
             profiles.On = cfg.Profiles;
             dns.Value = DohProvider.Find(cfg.Dns) != null ? DohProvider.Find(cfg.Dns).Id : "off";
             dnsAll.On = cfg.DnsAll;
@@ -417,6 +442,7 @@ namespace EclipseConnection
             autoconnect.Enabled = idle;
             service.Enabled = idle;
             heal.Enabled = idle;
+            reset.Enabled = idle;
             profiles.Enabled = idle;
             forget.Enabled = idle && cfg.Networks.Count > 0;
             dns.Enabled = idle;

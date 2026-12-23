@@ -98,8 +98,91 @@ namespace EclipseConnection
         }
     }
 
+    internal sealed class LatencyStrip : Canvas
+    {
+        int[] samples = new int[0];
+        LatencyStats stats = new LatencyStats();
+
+        public LatencyStrip()
+        {
+            Height = Theme.S(40);
+        }
+
+        public void Show(int[] values)
+        {
+            samples = values;
+            stats = LatencyStats.From(values);
+            Invalidate();
+        }
+
+        static Color Grade(int ms)
+        {
+            return ms < 0 ? Theme.Bad : ms < 90 ? Theme.Good : ms < 180 ? Theme.Accent : Theme.Bad;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            Theme.Smooth(g);
+            Theme.FillRound(g, Theme.Surface, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), Theme.F(10));
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            int x = Theme.S(14);
+            int chart = Theme.S(92);
+            int right = Width - Theme.S(14) - chart - Theme.S(10);
+            Font small = Theme.Font(8.5f, false);
+            Font bold = Theme.Font(9.75f, true);
+            Theme.DrawText(g, "Discord", small, new Rectangle(x, 0, right - x, Height), Theme.Muted, flags);
+            x += Theme.TextWidth("Discord", small) + Theme.S(8);
+            string value = stats.Samples == 0 ? Lang.T("lat.wait") : stats.Ms < 0 ? Lang.T("lat.none") : stats.Ms + " ms";
+            Theme.DrawText(g, value, bold, new Rectangle(x, 0, right - x, Height), stats.Samples == 0 ? Theme.Faint : Grade(stats.Ms), flags);
+            x += Theme.TextWidth(value, bold) + Theme.S(8);
+            if (stats.Samples > 1 && stats.Ms >= 0 && x < right)
+            {
+                Theme.DrawText(g, Lang.F("lat.detail", stats.Jitter, Lang.F("fmt.percent", "", stats.Loss)), small, new Rectangle(x, 0, right - x, Height), stats.Loss > 0 ? Theme.Accent : Theme.Muted, flags);
+            }
+            DrawChart(g, new RectangleF(Width - Theme.S(14) - chart, Theme.F(9), chart, Height - Theme.F(18)));
+        }
+
+        void DrawChart(Graphics g, RectangleF r)
+        {
+            if (samples.Length < 2) return;
+            int low = int.MaxValue;
+            int high = 0;
+            foreach (int v in samples)
+            {
+                if (v < 0) continue;
+                low = Math.Min(low, v);
+                high = Math.Max(high, v);
+            }
+            if (low == int.MaxValue) low = 0;
+            float span = Math.Max(20, high - low);
+            float step = r.Width / (LatencyMonitor.Window - 1);
+            float x = r.Right - step * (samples.Length - 1);
+            List<PointF> line = new List<PointF>();
+            using (Pen pen = new Pen(Grade(stats.Ms), Theme.F(1.6f)))
+            using (Pen lost = new Pen(Theme.Bad, Theme.F(1.6f)))
+            {
+                pen.LineJoin = LineJoin.Round;
+                for (int i = 0; i <= samples.Length; i++)
+                {
+                    if (i < samples.Length && samples[i] >= 0)
+                    {
+                        line.Add(new PointF(x + step * i, r.Bottom - (samples[i] - low) / span * r.Height));
+                        continue;
+                    }
+                    if (line.Count > 1) g.DrawLines(pen, line.ToArray());
+                    line.Clear();
+                    if (i < samples.Length) g.DrawLine(lost, x + step * i, r.Bottom - Theme.F(5), x + step * i, r.Bottom);
+                }
+            }
+        }
+    }
+
     internal sealed class HomePage : PageBase
     {
+        readonly LatencyStrip latency = new LatencyStrip();
+        readonly EventHandler latencyChanged;
         readonly PowerButton power = new PowerButton();
         readonly TextLabel title = new TextLabel("", Theme.Font(15f, true), Theme.Text);
         readonly TextLabel subtitle = new TextLabel("", Theme.Font(9.5f, false), Theme.Muted);
@@ -146,7 +229,17 @@ namespace EclipseConnection
                 Ctl.NoticeIsError = false;
                 Ctl.Save(reload);
             };
-            Controls.AddRange(new Control[] { power, title, subtitle, notice, isp, card, find, stats });
+            power.Size = new Size(Theme.S(140), Theme.S(140));
+            latencyChanged = delegate { latency.Show(Ctl.Latency.Samples); };
+            ctl.LatencyChanged += latencyChanged;
+            latency.Show(ctl.Latency.Samples);
+            Controls.AddRange(new Control[] { power, title, subtitle, notice, isp, card, find, latency, stats });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) Ctl.LatencyChanged -= latencyChanged;
+            base.Dispose(disposing);
         }
 
         protected override void OnLayout(LayoutEventArgs levent)
@@ -165,9 +258,11 @@ namespace EclipseConnection
             isp.SetBounds(0, y, w, isp.Height);
             y += isp.Height + Theme.S(10);
             card.SetBounds(0, y, w, card.Height);
-            y += card.Height + Theme.S(14);
+            y += card.Height + Theme.S(10);
             find.SetBounds(0, y, w, find.Height);
             y += find.Height + Theme.S(10);
+            latency.SetBounds(0, y, w, latency.Height);
+            y += latency.Height + Theme.S(4);
             stats.SetBounds(0, y, w, Theme.S(22));
         }
 
@@ -180,7 +275,7 @@ namespace EclipseConnection
             power.State = Ctl.Busy || Ctl.Status.Healing ? 2 : running ? 1 : 0;
             if (Ctl.Busy)
             {
-                title.Set(Lang.T(Ctl.Testing ? "home.testing" : Ctl.Reporting ? "home.reporting" : "home.wait"), Theme.Text);
+                title.Set(Lang.T(Ctl.Scanning ? "home.scanning" : Ctl.Testing ? "home.testing" : Ctl.Reporting ? "home.reporting" : "home.wait"), Theme.Text);
                 subtitle.Set(Ctl.BusyText, Theme.Muted);
             }
             else if (Ctl.Status.Healing)

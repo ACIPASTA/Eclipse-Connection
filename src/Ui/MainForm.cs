@@ -66,7 +66,7 @@ namespace EclipseConnection
     {
         readonly Controller ctl;
         readonly HeaderBar header = new HeaderBar();
-        readonly NavBar nav = new NavBar(Lang.T("nav.home"), Lang.T("nav.methods"), Lang.T("nav.apps"), Lang.T("nav.settings"));
+        readonly NavBar nav = new NavBar(Lang.T("nav.home"), Lang.T("nav.methods"), Lang.T("nav.apps"), Lang.T("nav.speed"), Lang.T("nav.settings"));
         readonly Panel content = new Panel();
         readonly PageBase[] pages;
         readonly Icon appIcon;
@@ -95,7 +95,7 @@ namespace EclipseConnection
             content.Padding = new Padding(Theme.S(22), Theme.S(16), Theme.S(22), Theme.S(18));
             HomePage home = new HomePage(ctl);
             home.OpenStrategies += delegate { nav.Selected = 1; };
-            pages = new PageBase[] { home, new StrategyPage(ctl), new AppsPage(ctl), new SettingsPage(ctl) };
+            pages = new PageBase[] { home, new StrategyPage(ctl), new AppsPage(ctl), new SpeedPage(ctl), new SettingsPage(ctl) };
             for (int i = 0; i < pages.Length; i++)
             {
                 pages[i].Visible = i == 0;
@@ -146,7 +146,7 @@ namespace EclipseConnection
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D4)
+            if (e.Control && e.KeyCode >= Keys.D1 && e.KeyCode <= Keys.D5)
             {
                 ShowPage(e.KeyCode - Keys.D1);
                 e.Handled = true;

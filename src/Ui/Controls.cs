@@ -278,10 +278,30 @@ namespace EclipseConnection
             }
         }
 
+        internal Rectangle ItemBounds(int index)
+        {
+            int left = Theme.S(12);
+            int room = Math.Max(1, Width - left * 2);
+            int total = 0;
+            int[] widths = new int[items.Length];
+            for (int i = 0; i < items.Length; i++)
+            {
+                widths[i] = Theme.TextWidth(items[i], Theme.Font(9.5f, true));
+                total += widths[i];
+            }
+            float pad = Math.Max(0, room - total) / (float)items.Length;
+            float x = left;
+            for (int i = 0; i < index; i++) x += widths[i] + pad;
+            return new Rectangle((int)x, 0, (int)(x + widths[index] + pad) - (int)x, Height - Theme.S(3));
+        }
+
         int IndexAt(int x)
         {
-            int w = Math.Max(1, (Width - Theme.S(24)) / items.Length);
-            return Math.Max(0, Math.Min(items.Length - 1, (x - Theme.S(12)) / w));
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (x < ItemBounds(i).Right) return i;
+            }
+            return items.Length - 1;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -311,15 +331,13 @@ namespace EclipseConnection
         {
             Graphics g = e.Graphics;
             g.Clear(BackColor);
-            int left = Theme.S(12);
-            int w = (Width - left * 2) / items.Length;
             using (Pen line = new Pen(Theme.Border))
             {
                 g.DrawLine(line, 0, Height - 1, Width, Height - 1);
             }
             for (int i = 0; i < items.Length; i++)
             {
-                Rectangle r = new Rectangle(left + i * w, 0, w, Height - Theme.S(3));
+                Rectangle r = ItemBounds(i);
                 bool active = i == selected;
                 Font f = active ? Theme.Font(9.5f, true) : Theme.Font(9.5f, false);
                 Color c = active || i == hover ? Theme.Text : Theme.Muted;

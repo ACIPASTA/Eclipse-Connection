@@ -288,6 +288,7 @@ namespace EclipseConnection
             w.Item(Lang.T("rep.dns"), chosen != null ? chosen.Name : Lang.T("rep.off"));
             w.Item(Lang.T("rep.method"), Strategy.Find(cfg.Strategy, cfg).Name + (cfg.Best.Length > 0 ? " · " + Lang.F("rep.best", Strategy.Find(cfg.Best, cfg).Name) : ""));
             w.Item("QUIC", OnOff(cfg.BlockQuic));
+            w.Item(Lang.T("set.reset"), OnOff(cfg.ResetGuard));
             w.Item(Lang.T("set.voice"), OnOff(cfg.VoiceGuard));
             w.Item(Lang.T("set.everywhere"), OnOff(cfg.Everywhere));
             w.Item(Lang.T("set.dnsall"), OnOff(cfg.DnsAll));
@@ -302,7 +303,12 @@ namespace EclipseConnection
             w.Item(Lang.T("rep.targets"), enabled.ToString(CultureInfo.InvariantCulture));
             if (last != null && last.Running)
             {
-                w.Item(Lang.T("rep.counters"), Lang.F("rep.counters.v", last.Shaped, last.Dns, last.Ok, last.Failed));
+                w.Item(Lang.T("rep.counters"), Lang.F("rep.counters.v", last.Shaped, last.Dns, last.Ok, last.Failed, last.Resets));
+            }
+            if (cfg.Speeds.Count > 0)
+            {
+                SpeedRecord sp = cfg.Speeds[0];
+                w.Item(Lang.T("rep.speed"), Lang.F("rep.speed.v", sp.Down.ToString("0.0", CultureInfo.InvariantCulture), sp.Up.ToString("0.0", CultureInfo.InvariantCulture), sp.Ping, sp.Time, OnOff(sp.Protected)));
             }
 
             w.Title(Lang.T("rep.dnstitle"));
@@ -437,7 +443,7 @@ namespace EclipseConnection
                         progress(Lang.F("probe.trying", s.Name));
                         engine.SetTest(s);
                         Thread.Sleep(60);
-                        int ms = Prober.ProbeAll(ips, 4000);
+                        int ms = Prober.ProbeTwice(ips, 4000);
                         f.Tested = true;
                         if (ms >= 0)
                         {

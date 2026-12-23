@@ -98,6 +98,16 @@ namespace EclipseConnection
             return control;
         }
 
+        protected void AddToggle(string text, ToggleSwitch toggle)
+        {
+            toggle.Location = new Point(ClientSize.Width - Theme.S(20) - toggle.Width, Cursor0);
+            TextLabel l = new TextLabel(text, Theme.Font(9.25f, false), Theme.Text);
+            l.SetBounds(Theme.S(20), Cursor0, toggle.Left - Theme.S(28), toggle.Height);
+            Controls.Add(l);
+            Controls.Add(toggle);
+            Cursor0 += toggle.Height + Theme.S(8);
+        }
+
         protected void FitHeight()
         {
             int height = Cursor0 + Theme.S(8) + Ok.Height + Theme.S(18);
@@ -247,6 +257,9 @@ namespace EclipseConnection
         readonly Selector repeat = new Selector(Lang.T("cus.repeat"), false);
         readonly InputBox splits = new InputBox();
         readonly ToggleSwitch disorder = new ToggleSwitch();
+        readonly ToggleSwitch mirror = new ToggleSwitch();
+        readonly ToggleSwitch wrap = new ToggleSwitch();
+        readonly ToggleSwitch overlap = new ToggleSwitch();
         readonly TextLabel status;
         public CustomStrategy Result;
 
@@ -259,6 +272,9 @@ namespace EclipseConnection
             fake.Add(Fool.BadSeq.ToString(), Lang.T("cus.badseq"));
             fake.Add((Fool.BadSum | Fool.BadSeq).ToString(), Lang.T("cus.sumseq"));
             fake.Add((Fool.AutoTtl | Fool.BadSum).ToString(), Lang.T("cus.ttlsum"));
+            fake.Add(Fool.Md5.ToString(), Lang.T("cus.md5"));
+            fake.Add(Fool.NoAck.ToString(), Lang.T("cus.noack"));
+            fake.Add((Fool.Md5 | Fool.NoAck).ToString(), Lang.T("cus.md5noack"));
             for (int i = 1; i <= 20; i++) ttl.Add(i.ToString(), i.ToString());
             for (int i = 1; i <= 5; i++) repeat.Add(i.ToString(), Lang.F("cus.times", i));
             AddLabel(Lang.T("cus.fakelabel"));
@@ -267,22 +283,36 @@ namespace EclipseConnection
             AddField(repeat, 0);
             AddLabel(Lang.T("cus.splits"));
             AddField(splits, 0);
-            AddLabel(Lang.T("cus.disorder"));
-            AddField(disorder, disorder.Width);
+            AddToggle(Lang.T("cus.disorder"), disorder);
+            AddToggle(Lang.T("cus.mirror"), mirror);
+            AddToggle(Lang.T("cus.wrap"), wrap);
+            AddToggle(Lang.T("cus.overlap"), overlap);
             status = AddLabel("");
+            FitHeight();
+            disorder.Toggled += delegate
+            {
+                if (disorder.On) overlap.On = false;
+            };
+            overlap.Toggled += delegate
+            {
+                if (overlap.On) disorder.On = false;
+            };
             fake.Value = current.Fooling.ToString();
             if (fake.CurrentText.Length == 0) fake.Value = Fool.AutoTtl.ToString();
             ttl.Value = Math.Max(1, Math.Min(20, current.FakeTtl)).ToString();
             repeat.Value = Math.Max(1, Math.Min(5, current.Repeat)).ToString();
             splits.Text = current.Splits;
-            disorder.On = current.Disorder;
+            disorder.On = current.Disorder && !current.Overlap;
+            mirror.On = current.Mirror;
+            wrap.On = current.Wrap;
+            overlap.On = current.Overlap;
         }
 
         protected override void Accept()
         {
             int[] parsed = Strategy.ParseSplits(splits.Text);
             int fooling = int.Parse(fake.Value);
-            if (parsed.Length == 0 && fooling == 0)
+            if (parsed.Length == 0 && fooling == 0 && !overlap.On)
             {
                 Fail(status, Lang.T("cus.needsplit"));
                 return;
@@ -293,6 +323,9 @@ namespace EclipseConnection
             c.Repeat = int.Parse(repeat.Value);
             c.Splits = Strategy.FormatSplits(parsed);
             c.Disorder = disorder.On;
+            c.Mirror = mirror.On;
+            c.Wrap = wrap.On;
+            c.Overlap = overlap.On;
             Result = c;
             base.Accept();
         }

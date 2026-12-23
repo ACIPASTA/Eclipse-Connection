@@ -15,6 +15,7 @@ namespace EclipseConnection
         public long Shaped;
         public long Dns;
         public long Quic;
+        public long Resets;
         public long Ok;
         public long Failed;
         public bool Healing;
@@ -52,6 +53,7 @@ namespace EclipseConnection
             sb.Append("shaped=").Append(N(Shaped)).Append('\n');
             sb.Append("dns=").Append(N(Dns)).Append('\n');
             sb.Append("quic=").Append(N(Quic)).Append('\n');
+            sb.Append("resets=").Append(N(Resets)).Append('\n');
             sb.Append("ok=").Append(N(Ok)).Append('\n');
             sb.Append("failed=").Append(N(Failed)).Append('\n');
             sb.Append("healing=").Append(Healing ? 1 : 0).Append('\n');
@@ -102,6 +104,7 @@ namespace EclipseConnection
                     case "shaped": s.Shaped = n; break;
                     case "dns": s.Dns = n; break;
                     case "quic": s.Quic = n; break;
+                    case "resets": s.Resets = n; break;
                     case "ok": s.Ok = n; break;
                     case "failed": s.Failed = n; break;
                     case "healing": s.Healing = v == "1"; break;

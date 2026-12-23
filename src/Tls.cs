@@ -52,6 +52,34 @@ namespace EclipseConnection
             return Encoding.ASCII.GetString(b, start, length).ToLowerInvariant();
         }
 
+        public static byte[] DecoyName(int length, Random rnd)
+        {
+            const string letters = "abcdefghijklmnopqrstuvwxyz";
+            string tail = length >= 13 ? ".google.com" : length >= 5 ? ".com" : "";
+            char[] name = new char[length];
+            for (int i = 0; i < length; i++)
+            {
+                int t = i - (length - tail.Length);
+                name[i] = t >= 0 ? tail[t] : letters[rnd.Next(letters.Length)];
+            }
+            return Encoding.ASCII.GetBytes(name);
+        }
+
+        public static byte[] Mirror(byte[] b, int off, int len, int hostOffset, int hostLength, Random rnd)
+        {
+            byte[] m = new byte[len];
+            Buffer.BlockCopy(b, off, m, 0, len);
+            lock (rnd)
+            {
+                if (IsClientHello(b, off, len) && len >= 43) Fill(rnd, m, 11, 32);
+                if (hostOffset >= 0 && hostLength > 0 && hostOffset + hostLength <= len)
+                {
+                    Buffer.BlockCopy(DecoyName(hostLength, rnd), 0, m, hostOffset, hostLength);
+                }
+            }
+            return m;
+        }
+
         public static byte[] BuildFakeClientHello(string host)
         {
             Random rnd = new Random();
@@ -131,6 +159,45 @@ namespace EclipseConnection
         static void Fill(Random rnd, byte[] b, int off, int n)
         {
             for (int i = 0; i < n; i++) b[off + i] = (byte)rnd.Next(256);
+        }
+    }
+
+    internal static class Http
+    {
+        const int HeadLimit = 4096;
+
+        public static bool IsRequest(byte[] b, int off, int len)
+        {
+            if (len <= 16) return false;
+            uint word = Bin.U32(b, off);
+            return word == 0x47455420u || word == 0x504F5354u || word == 0x48454144u;
+        }
+
+        public static bool FindHost(byte[] b, int off, int len, out int hostOffset, out int hostLength)
+        {
+            hostOffset = -1;
+            hostLength = 0;
+            int end = off + Math.Min(len, HeadLimit);
+            for (int i = off; i + 7 < end; i++)
+            {
+                if (b[i] != 10) continue;
+                if (b[i + 1] == 13 || b[i + 1] == 10) return false;
+                if ((b[i + 1] | 32) != 'h' || (b[i + 2] | 32) != 'o' || (b[i + 3] | 32) != 's' || (b[i + 4] | 32) != 't' || b[i + 5] != ':') continue;
+                int s = i + 6;
+                while (s < end && (b[s] == ' ' || b[s] == 9)) s++;
+                int e = s;
+                while (e < end && b[e] > 32 && b[e] != ':') e++;
+                if (e == s || e >= end) return false;
+                hostOffset = s - off;
+                hostLength = e - s;
+                return true;
+            }
+            return false;
+        }
+
+        public static byte[] BuildFakeRequest(string host)
+        {
+            return Encoding.ASCII.GetBytes("GET / HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n");
         }
     }
 }

@@ -344,6 +344,7 @@ namespace EclipseConnection
                 s.Shaped = Interlocked.Read(ref e.Stats.Shaped);
                 s.Dns = Interlocked.Read(ref e.Stats.Dns);
                 s.Quic = Interlocked.Read(ref e.Stats.Quic);
+                s.Resets = Interlocked.Read(ref e.Stats.Resets);
                 s.Ok = e.Succeeded;
                 s.Failed = e.Failed;
             }

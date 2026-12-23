@@ -59,7 +59,11 @@ namespace EclipseConnection
             SyncTray();
             tray.Visible = true;
             poll.Interval = SlowPoll;
-            poll.Tick += delegate { ctl.Poll(PanelVisible); };
+            poll.Tick += delegate
+            {
+                ctl.Poll(PanelVisible);
+                MeasureLatency();
+            };
             poll.Start();
             updates.Interval = 15000;
             updates.Tick += delegate
@@ -77,6 +81,11 @@ namespace EclipseConnection
         bool PanelVisible
         {
             get { return form != null && !form.IsDisposed && form.Visible && form.WindowState != FormWindowState.Minimized; }
+        }
+
+        void MeasureLatency()
+        {
+            if (PanelVisible && form.Page == 0) ctl.PingTick();
         }
 
         void BuildMenu()
@@ -202,12 +211,14 @@ namespace EclipseConnection
             Win32.SetForegroundWindow(form.Handle);
             poll.Interval = FastPoll;
             ctl.Poll(true);
+            MeasureLatency();
         }
 
         void OnPanelClosed(object sender, FormClosedEventArgs e)
         {
             if (rebuilding) return;
             if (sender == form) form = null;
+            ctl.Latency.Reset();
             poll.Interval = SlowPoll;
             if (exiting) return;
             if (!ctl.Config.TrayHintShown)

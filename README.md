@@ -36,8 +36,12 @@
 | Feature | Description |
 |---|---|
 | Simple panel | One power button, provider choice, active method card and automatic test on a single screen |
-| 7 built-in methods + custom | Fake packet type, TTL, repeat count, split points and order can be set by hand |
+| 12 built-in methods + custom | Fake packet type, TTL, repeat count, split points, order, mirrored hello, wrapping and sequence overlap can be set by hand |
 | Automatic test | Measures every method with real TLS connections to Discord, marks the winner **BEST** and selects it |
+| Deep scan | If the built-in methods are not enough, tries more than 60 combinations on your line, compares the ones that work and saves the best as your custom method |
+| Fake reset guard | Recognizes and ignores disconnect (RST) packets forged by the network |
+| Speed test | Download, upload, ping and jitter. Keeps the last 10 results and compares protection on and off in one click |
+| Live Discord latency | Ping, jitter and loss to Discord with a small graph on the Connection tab |
 | Self-healing protection | Watches whether target connections succeed. If they keep failing, it re-tests in the background and switches to a working method |
 | Per-network profiles | Remembers the best method for each Wi-Fi or network and switches automatically when you move between them |
 | Home network sharing | Phones, tablets and consoles on the same network reach your target apps through this PC by using it as their DNS server |
@@ -61,9 +65,11 @@ The Discord block in Turkey is applied in two places:
 
 Eclipse Connection uses the [WinDivert](https://reqrypt.org/windivert.html) driver to capture only these packets:
 
-- **TLS ClientHello:** Before the target program's first packet, a decoy handshake (SNI `www.google.com`) is sent. The decoy reaches the DPI box but not the server: thanks to a low TTL, a bad checksum or an invalid sequence number it is dropped on the way or ignored by the server. The real packet is also split into pieces and sent in reverse order when needed. The DPI box sees the decoy name while the server reassembles the real request.
+- **TLS ClientHello:** Before the target program's first packet, a decoy handshake (SNI `www.google.com`) is sent. The decoy reaches the DPI box but not the server: thanks to a low TTL, a bad checksum, an invalid sequence number, an MD5 signature or a missing ACK flag it is dropped on the way or ignored by the server. In some methods the decoy is a copy of the real request with a different name, so the DPI box cannot tell it apart by size or content. The real packet is also split into pieces and sent in reverse order when needed. The DPI box sees the decoy name while the server reassembles the real request.
 - **DNS:** Queries for target domains are resolved over DNS-over-HTTPS and the answer is handed straight back to the program. Results are cached until they expire. If no DoH server can be reached, the query goes to resolvers on alternate ports that providers don't interfere with: Quad9 `9.9.9.9:9953`, then Yandex `77.88.8.8:1253` (the approach used by GoodbyeDPI-Turkey).
+- **HTTP:** The `Host` line in unencrypted (port 80) requests of target programs is hidden with the same methods.
 - **QUIC:** QUIC initial packets of target programs are dropped.
+- **Fake RST:** Disconnect packets arriving from ports 443 and 80 are checked (see below).
 
 Everything after the connection is set up (messages, video, voice, files) flows untouched. That's why ping and speed don't change.
 
@@ -72,6 +78,24 @@ For the **Eclipse Adaptive** and **Auto TTL** methods, the decoy's TTL is calcul
 ### Self-healing
 
 While protection is on, the engine passively watches the replies to the handshakes it reshaped: a TLS ServerHello means the method works; a reset or six seconds of silence means it failed. After three failures in a row (with a grace period after start-up or a network change), the app runs the method test in the background, keeps the current method if it still works or switches to the best working one, and shows a notification. It retries at most every 10 minutes (30 minutes after a failed attempt). Turn it off in **Settings → Protection** if you prefer to only be notified.
+
+### Deep scan
+
+**Methods → Deep scan** is for lines where the built-in methods don't work, or when you want something better. It combines different TTL values, decoy types, split points and orders, and tries more than 60 settings against Discord's servers. The eight best working ones are measured for three more rounds; settings with a safety margin are preferred over ones that only just work. The winner is saved as your **Custom** method and selected. Protection is paused during the scan and you can press **Stop** at any time. If you stop it, your current method stays as it was.
+
+### Fake reset guard
+
+Some DPI boxes cut a connection with a forged RST packet that pretends to come from the server. That packet travels a different path, so its TTL is different too. The app compares the TTL of the server's SYN-ACK with the TTL of the RST and drops the packet if they differ by more than three. This applies only to target connections the app has just handled; every other RST is passed on immediately and unchanged. Some DPI boxes copy the server's TTL into the forged packet (the one on the development line does), and there the guard has no effect; the bypass methods do the work. It can be turned off in **Settings → Protection**.
+
+### Speed test
+
+The **Speed** tab measures your internet speed inside the app: ping and jitter first, then about eight seconds each of download and upload. The measurement server is Cloudflare (`speed.cloudflare.com`) and it is contacted only when you press **Start**. A test uses 10–750 MB depending on your line, so be careful on metered connections.
+
+**Compare on/off** measures the speed with protection on, then with protection briefly paused, and shows the difference. Differences of a few percent are normal line variation. The last 10 results are kept on your PC with their date and protection state, and **Clear** removes them.
+
+### Live Discord latency
+
+While the panel is open on the **Connection** tab, `gateway.discord.gg` is pinged every two seconds and the median latency, jitter and loss are shown. Nothing is measured while the panel is closed. Voice servers depend on the region, so the ping on Discord's voice screen can be different.
 
 ### Per-network profiles
 
@@ -92,7 +116,7 @@ How to connect a device:
 1. Connect it to the same modem or router as the PC, by Wi-Fi or by cable (not the guest network).
 2. Set its DNS to the PC's address shown in the app (Android: **Wi-Fi → IP settings → Static → DNS 1**; iPhone: **Wi-Fi → (i) → Configure DNS → Manual**; another PC or a console: its IPv4 / DNS settings). To cover every device at once, enter the PC's address as the DNS server in your router's DHCP settings.
 3. Turn off Private DNS (Android) and any VPN on the device.
-4. Fully close and reopen the app.
+4. Fully close and reopen the app. Connecting can take a minute or two while the device forgets the old addresses it cached; if it still doesn't connect, turn the device's Wi-Fi off and on.
 
 Notes: the PC must stay on with protection enabled. Only connections to the apps in your list go through the PC; everything else connects directly. Voice chat may not work on other devices. Windows must treat the network as **Private** (the firewall rule is limited to private networks and the local subnet); the app warns you if it is **Public**. To change it: **Settings → Network & internet → Ethernet → Network profile type → Private network** (on Wi-Fi: **Wi-Fi → your network → Network profile type**). Giving the PC a fixed address (DHCP reservation in the router) keeps the setup working after restarts.
 
@@ -109,7 +133,7 @@ It ends with a plain-language summary. The report contains no personal data (no 
 
 ## Methods
 
-| Method | What it does | Rough GoodbyeDPI equivalent |
+| Method | What it does | Rough GoodbyeDPI / zapret equivalent |
 |---|---|---|
 | **Eclipse Adaptive** | Decoy with a distance-based TTL (TTL 5 if unknown), split at byte 2 and the SNI middle, reverse order | `-5 --set-ttl 5` plus an SNI split |
 | **Classic TTL 5** | TTL 5 decoy, split at byte 2, reverse order | `--set-ttl 5 -e 2 --reverse-frag` |
@@ -118,9 +142,14 @@ It ends with a plain-language summary. The report contains no personal data (no 
 | **Short TTL 3** | TTL 3 decoy only, no split | `--set-ttl 3` |
 | **Light Split** | No decoy, a single split at the SNI middle | `-e` split |
 | **Reverse Order** | No decoy, multiple splits in reverse order | `--reverse-frag` |
-| **Custom** | Everything by hand: decoy type, TTL (1–20), repeat (1–5), split points (such as `2,sni`), reverse order | — |
+| **Mirror Hello** | The decoy is a copy of the real request with a random name; distance-based TTL, multiple splits in reverse order | zapret `fake` + `--dpi-desync-fake-tls-mod` |
+| **Wrapped Split** | Every piece of the real request travels between two decoy pieces | zapret `fakedsplit` |
+| **Signed Decoy** | Decoy with a TCP MD5 signature; the server doesn't expect one and ignores it, independent of distance | zapret `--dpi-desync-fooling=md5sig` |
+| **Silent Decoy** | Decoy without the ACK flag; ignored by the server, independent of distance | zapret `--dpi-desync-fooling=datanoack` |
+| **Sequence Overlap** | No separate decoy; the first piece is preceded by decoy data that the server trims off | zapret `--dpi-desync-split-seqovl` |
+| **Custom** | Everything by hand: decoy type, TTL (1–20), repeat (1–5), split points (such as `2,sni`), reverse order, mirrored hello, wrapping, sequence overlap | — |
 
-Custom split points accept a byte offset (`1`–`1400`), `sni` (middle of the server name) and `host` (start of the server name).
+Custom split points accept a byte offset (`1`–`1400`), `host` (start of the server name), `sni` (its middle) and `end` (its end).
 
 ## Recommendations by provider
 
@@ -128,16 +157,16 @@ When you pick your provider, methods are tried in the order below and the first 
 
 | Provider | Recommended order |
 |---|---|
-| Not sure / Other | Eclipse Adaptive → Classic TTL 5 → Auto TTL → Short TTL 3 |
-| Türk Telekom | Classic TTL 5 → Eclipse Adaptive → Auto TTL → Short TTL 3 |
-| Turkcell Superonline | Auto TTL → Deep Scramble → Short TTL 3 → Eclipse Adaptive |
-| Vodafone Net | Classic TTL 5 → Eclipse Adaptive → Deep Scramble → Auto TTL |
-| TurkNet | Eclipse Adaptive → Light Split → Reverse Order → Classic TTL 5 |
-| Kablonet / Türksat | Eclipse Adaptive → Classic TTL 5 → Auto TTL → Deep Scramble |
-| Millenicom, D-Smart and other resellers | Classic TTL 5 → Eclipse Adaptive → Auto TTL → Short TTL 3 |
-| Mobile line or modem | Eclipse Adaptive → Deep Scramble → Classic TTL 5 → Auto TTL |
+| Not sure / Other | Eclipse Adaptive → Classic TTL 5 → Mirror Hello → Auto TTL |
+| Türk Telekom | Classic TTL 5 → Eclipse Adaptive → Mirror Hello → Auto TTL |
+| Turkcell Superonline | Auto TTL → Mirror Hello → Deep Scramble → Signed Decoy |
+| Vodafone Net | Classic TTL 5 → Eclipse Adaptive → Mirror Hello → Signed Decoy |
+| TurkNet | Eclipse Adaptive → Light Split → Mirror Hello → Reverse Order |
+| Kablonet / Türksat | Eclipse Adaptive → Classic TTL 5 → Mirror Hello → Auto TTL |
+| Millenicom, D-Smart and other resellers | Classic TTL 5 → Eclipse Adaptive → Mirror Hello → Auto TTL |
+| Mobile line or modem | Eclipse Adaptive → Mirror Hello → Deep Scramble → Signed Decoy |
 
-> During development, a measurement on a home line in Turkey showed the DPI box resetting the connection within 10–15 ms of seeing `discord.com` in the SNI. Decoys with a TTL between 3 and 8 got past it, while splitting alone and bad-checksum decoys did not. These orders are starting points drawn from that measurement and from community experience. Providers change their DPI settings often, and results can differ by region even on the same provider. For a definite answer, press **Find the best method automatically**. The test picks the highest-ranked method that works on your line and shows the results in milliseconds on the **Methods** tab.
+> During development, a measurement on a home line in Turkey showed the DPI box resetting the connection within 10–15 ms of seeing `discord.com` in the SNI. Decoys with a TTL between 3 and 8 and MD5-signed decoys got past it: Eclipse Adaptive, Classic TTL 5, Auto TTL, Short TTL 3, Mirror Hello, Wrapped Split and Signed Decoy each connected in 36 of 36 attempts. Splitting, reverse order or sequence overlap alone, bad-checksum decoys and decoys without ACK did not get past it on that line; they are included because other providers use different equipment. These orders are starting points drawn from that measurement and from community experience. Providers change their DPI settings often, and results can differ by region even on the same provider. For a definite answer, press **Find the best method automatically**. The test picks the highest-ranked method that works on your line and shows the results in milliseconds on the **Methods** tab.
 
 ## Installation
 
@@ -145,11 +174,11 @@ When you pick your provider, methods are tried in the order below and the first 
 
 ### From the release package (recommended)
 
-1. Download `EclipseConnection-1.1.0.zip` from the [Releases](../../releases) page and extract it.
+1. Download `EclipseConnection-1.2.0.zip` from the [Releases](../../releases) page and extract it.
 2. Double-click `Kur.bat` and approve the administrator prompt.
 3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
 
-Upgrading from 1.0.0: run the new `Kur.bat`. Your settings, programs and service mode are kept.
+Upgrading from an earlier version: run the new `Kur.bat`. Your settings, programs and service mode are kept.
 
 ### From source
 
@@ -172,11 +201,12 @@ Setup messages follow the Windows language (English, Turkish or Spanish).
 | Tab | Contents |
 |---|---|
 | **Connection** | Power button, provider choice, active method and automatic test |
-| **Methods** | All methods, test results, **BEST** and **RECOMMENDED** badges, custom method editor |
+| **Methods** | All methods, test results, **BEST** and **RECOMMENDED** badges, deep scan, custom method editor |
 | **Programs** | Tunneled programs. Each can be switched on or off in one click; new ones can be added |
-| **Settings** | Language, startup, service, self-healing, network profiles, DNS, QUIC, voice guard, home network sharing, updates, connection report, logs |
+| **Speed** | Internet speed test, comparison with protection on and off, recent results |
+| **Settings** | Language, startup, service, self-healing, fake reset guard, network profiles, DNS, QUIC, voice guard, home network sharing, updates, connection report, logs |
 
-Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+4` switch tabs.
+Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+5` switch tabs.
 
 ### Adding another program
 
@@ -231,19 +261,21 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 
 - Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates the release package `dist\EclipseConnection-1.1.0.zip` and prints its SHA-256.
+- `-Package` creates the release package `dist\EclipseConnection-1.2.0.zip` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.1.0`) uploads the package to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.2.0`) uploads the package to GitHub Releases automatically.
 
 ### Project structure
 
 ```
 assets/            Icon and logo
 scripts/           Build and setup scripts (lang.ps1 holds setup texts)
-src/Engine.cs      Packet engine: TLS splitting, decoys, DNS, QUIC, health watch
+src/Engine.cs      Packet engine: splitting, decoys, DNS, QUIC, fake RST guard, health watch
 src/Host.cs        Runs the engine with self-healing, network profiles and sharing
 src/Strategy.cs    Methods and provider recommendations
-src/Prober.cs      Automatic test
+src/Prober.cs      Automatic test and deep scan
+src/SpeedTest.cs   Internet speed test
+src/Latency.cs     Live Discord latency
 src/Report.cs      Connection report
 src/Network.cs     Network identification and per-network profiles
 src/Lan.cs         Home network sharing: DNS server, SNI proxy, firewall rule
@@ -252,7 +284,7 @@ src/Lang.cs        English, Turkish and Spanish texts
 src/Doh.cs         DNS-over-HTTPS client
 src/Dns.cs         DNS messages and cache
 src/Owners.cs      Finds which program owns a connection
-src/Tls.cs         TLS ClientHello parsing and decoy handshake
+src/Tls.cs         TLS ClientHello and HTTP parsing, decoy requests
 src/Packet.cs      IPv4/IPv6, TCP and UDP headers
 src/Native.cs      WinDivert and Windows API definitions
 src/ServiceHost.cs Windows service
@@ -272,7 +304,7 @@ WinDivert is a driver that can capture and modify network packets, so some antiv
 Don't run them at the same time. Both tools try to modify the same packets and connections break. Eclipse Connection refuses to turn on while `goodbyedpi.exe` or `winws.exe` (zapret) is running and shows a warning. In service mode, protection turns on by itself within a minute after the other tool is closed. If you installed GoodbyeDPI as a service, remove that service with its own uninstall script first. A WinDivert 2.x driver left behind by another tool is fine. If an old 1.x driver is still loaded, the app stops it and retries; if that fails the panel shows error `654` and a restart fixes it.
 
 **Does it affect ping or download speed?**
-No. Traffic is not routed through any other server. Only the first packet of a connection is handled.
+No. Traffic is not routed through any other server. Only the first packet of a connection is handled. To see it for yourself, use **Speed → Compare on/off**.
 
 **Discord opens but voice chat won't connect.**
 Turn on **Settings → Voice connection guard**.
@@ -284,10 +316,10 @@ Check that the app shows the PC's address in green, that Windows treats the netw
 Yes. The PC never broadcasts Wi-Fi itself; the modem does. Plug the PC into the modem or router with an Ethernet cable, connect the phone to the modem's Wi-Fi and follow the steps above. The only setup that can't work is a PC that dials the internet itself (a PPPoE connection on the PC with the modem in bridge mode): then there is no home network between the PC and other devices, and the app shows "No home network found".
 
 **No method works.**
-Change the **Secure DNS** provider and run the test again, then create a **connection report**: its summary shows whether the block is at the DNS, SNI or IP level. An IP-level block can't be solved by local packet shaping; it needs a VPN.
+Try **Methods → Deep scan** first. If that fails, change the **Secure DNS** provider and run the test again, then create a **connection report**: its summary shows whether the block is at the DNS, SNI or IP level. An IP-level block can't be solved by local packet shaping; it needs a VPN.
 
 **Some sites got slower.**
-By default only programs on the list are affected. If **Apply in browsers too** is on and a browser feels slow, try a method without TTL decoys (Light Split, Reverse Order).
+By default only programs on the list are affected. If **Apply in browsers too** is on and a browser feels slow, try a method without TTL decoys (Light Split, Reverse Order, Sequence Overlap).
 
 **I get a driver could not be loaded error.**
 The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
@@ -297,11 +329,11 @@ In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 
 ## Security and privacy
 
-- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord during the automatic test, self-healing and the connection report, and — only if you allow it — a single request to `api.github.com` to check for updates.
+- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord during the automatic test, deep scan, self-healing and the connection report, the ping to `gateway.discord.gg` while the **Connection** tab is open, — only when you start it — the speed test with `speed.cloudflare.com`, and — only if you allow it — a single request to `api.github.com` to check for updates. During a speed test Cloudflare sees your IP address like any website you visit; results are stored only on your PC.
 - Home network sharing is off by default. When on, it listens only on private addresses, answers only devices on the same local subnet, proxies only the domains on your list, and the Windows firewall rule is limited to the app, the local subnet and private networks.
 - The app is installed under `Program Files` and its settings live in a folder only administrators can write to, so an unprivileged user can't tamper with files that run as administrator.
 - Every file downloaded during setup is verified: fixed SHA-256 hashes for WinDivert, the Microsoft Authenticode signature for the .NET Framework.
-- The packet engine captures only outgoing packets. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health; it is never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
+- Of the outgoing packets, the engine captures only the ones listed above. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health. The one exception is the fake reset guard: RST packets arriving from ports 443 and 80 are checked, forged ones are dropped and the others are passed on unchanged. Incoming packets that carry data are never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
 - The connection report contains no local IP address, computer name or user name. Logs and saved network names stay on your PC.
 
 ## License

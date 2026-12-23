@@ -11,12 +11,17 @@ namespace EclipseConnection
         public const int AutoTtl = 2;
         public const int BadSum = 4;
         public const int BadSeq = 8;
+        public const int Md5 = 16;
+        public const int NoAck = 32;
+        public const int All = 63;
+        public const int Standalone = BadSum | BadSeq | Md5 | NoAck;
     }
 
     internal sealed class Strategy
     {
         public const int SniMiddle = -1;
         public const int SniStart = -2;
+        public const int SniEnd = -3;
 
         public readonly string Id;
         public readonly int Fooling;
@@ -24,21 +29,32 @@ namespace EclipseConnection
         public readonly int Repeat;
         public readonly int[] Splits;
         public readonly bool Disorder;
+        public readonly bool Mirror;
+        public readonly bool Overlap;
+        public readonly bool Wrap;
         readonly CustomStrategy custom;
 
         public Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder)
-            : this(id, fooling, fakeTtl, repeat, splits, disorder, null)
+            : this(id, fooling, fakeTtl, repeat, splits, disorder, false, false, false, null)
         {
         }
 
-        Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, CustomStrategy custom)
+        public Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap)
+            : this(id, fooling, fakeTtl, repeat, splits, disorder, mirror, overlap, wrap, null)
+        {
+        }
+
+        Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap, CustomStrategy custom)
         {
             Id = id;
             Fooling = fooling;
             FakeTtl = Math.Max(0, Math.Min(64, fakeTtl));
             Repeat = Math.Max(1, Math.Min(5, repeat));
             Splits = splits ?? new int[0];
-            Disorder = disorder;
+            Disorder = disorder && !overlap;
+            Mirror = mirror;
+            Overlap = overlap;
+            Wrap = wrap;
             this.custom = custom;
         }
 
@@ -65,13 +81,18 @@ namespace EclipseConnection
             new Strategy("deep", Fool.BadSeq | Fool.BadSum, 0, 1, new int[] { 2 }, true),
             new Strategy("ttl3", Fool.Ttl, 3, 1, new int[0], false),
             new Strategy("split", 0, 0, 1, new int[] { SniMiddle }, false),
-            new Strategy("disorder", 0, 0, 1, new int[] { 1, SniMiddle }, true)
+            new Strategy("disorder", 0, 0, 1, new int[] { 1, SniMiddle }, true),
+            new Strategy("mirror", Fool.AutoTtl, 4, 2, new int[] { 1, SniMiddle }, true, true, false, false),
+            new Strategy("wrap", Fool.AutoTtl, 4, 1, new int[] { SniMiddle }, false, true, false, true),
+            new Strategy("md5", Fool.Md5, 0, 2, new int[] { 2, SniMiddle }, true, true, false, false),
+            new Strategy("noack", Fool.NoAck, 0, 2, new int[] { 2, SniMiddle }, true, true, false, false),
+            new Strategy("overlap", 0, 0, 1, new int[] { SniMiddle }, false, false, true, false)
         };
 
         public static Strategy FromCustom(CustomStrategy c)
         {
             if (c == null) c = new CustomStrategy();
-            return new Strategy("custom", c.Fooling, c.FakeTtl, c.Repeat, ParseSplits(c.Splits), c.Disorder, c);
+            return new Strategy("custom", c.Fooling, c.FakeTtl, c.Repeat, ParseSplits(c.Splits), c.Disorder, c.Mirror, c.Overlap, c.Wrap, c);
         }
 
         public static bool Known(string id)
@@ -111,6 +132,7 @@ namespace EclipseConnection
                 int v;
                 if (t == "sni") v = SniMiddle;
                 else if (t == "host") v = SniStart;
+                else if (t == "end") v = SniEnd;
                 else if (!int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) || v < 1 || v > 1400) continue;
                 if (!list.Contains(v)) list.Add(v);
                 if (list.Count >= 8) break;
@@ -126,6 +148,7 @@ namespace EclipseConnection
                 if (sb.Length > 0) sb.Append(',');
                 if (v == SniMiddle) sb.Append("sni");
                 else if (v == SniStart) sb.Append("host");
+                else if (v == SniEnd) sb.Append("end");
                 else sb.Append(v.ToString(CultureInfo.InvariantCulture));
             }
             return sb.ToString();
@@ -150,14 +173,14 @@ namespace EclipseConnection
 
         public static readonly Isp[] All = new Isp[]
         {
-            new Isp("other", "eclipse", "classic", "auto", "ttl3", "deep", "split", "disorder"),
-            new Isp("ttnet", "classic", "eclipse", "auto", "ttl3", "deep", "split", "disorder"),
-            new Isp("superonline", "auto", "deep", "ttl3", "eclipse", "classic", "split", "disorder"),
-            new Isp("vodafone", "classic", "eclipse", "deep", "auto", "split", "disorder", "ttl3"),
-            new Isp("turknet", "eclipse", "split", "disorder", "classic", "auto", "deep", "ttl3"),
-            new Isp("kablonet", "eclipse", "classic", "auto", "deep", "split", "disorder", "ttl3"),
-            new Isp("reseller", "classic", "eclipse", "auto", "ttl3", "deep", "split", "disorder"),
-            new Isp("mobile", "eclipse", "deep", "classic", "auto", "split", "disorder", "ttl3")
+            new Isp("other", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
+            new Isp("ttnet", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
+            new Isp("superonline", "auto", "mirror", "deep", "md5", "ttl3", "wrap", "eclipse", "classic", "split", "disorder", "overlap", "noack"),
+            new Isp("vodafone", "classic", "eclipse", "mirror", "md5", "deep", "auto", "wrap", "split", "disorder", "overlap", "noack", "ttl3"),
+            new Isp("turknet", "eclipse", "split", "mirror", "disorder", "classic", "md5", "wrap", "auto", "overlap", "deep", "noack", "ttl3"),
+            new Isp("kablonet", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "deep", "split", "disorder", "overlap", "noack", "ttl3"),
+            new Isp("reseller", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
+            new Isp("mobile", "eclipse", "mirror", "deep", "md5", "classic", "auto", "wrap", "split", "disorder", "overlap", "noack", "ttl3")
         };
 
         public static Isp Find(string id)
