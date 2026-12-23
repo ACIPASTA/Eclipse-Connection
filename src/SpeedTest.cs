@@ -37,25 +37,37 @@ namespace EclipseConnection
     {
     }
 
+    internal sealed class SpeedLimited : Exception
+    {
+        public readonly int Minutes;
+
+        public SpeedLimited(int minutes)
+        {
+            Minutes = minutes;
+        }
+    }
+
     internal static class SpeedTest
     {
         public const string Host = "speed.cloudflare.com";
-        const string Base = "https://" + Host;
+        internal static string Base = "https://" + Host;
         const string Group = "eclipse-speed";
-        const int Streams = 6;
+        const int Streams = 8;
         const int StageMs = 8000;
-        const int WarmMs = 1500;
-        const int DownChunk = 25000000;
-        const int UpChunk = 10000000;
-        const long DownCap = 500000000;
-        const long UpCap = 250000000;
+        const int WarmMs = 1200;
+        const int DownChunk = 5000000;
+        const int UpChunk = 5000000;
+        const long DownCap = 250000000;
+        const long UpCap = 100000000;
 
         sealed class Meter
         {
             public long Bytes;
+            public long Cap;
             public volatile bool Stop;
             public int Failures;
             public volatile string Error;
+            public volatile int Limited = -1;
             public readonly List<HttpWebRequest> Active = new List<HttpWebRequest>();
         }
 
@@ -130,15 +142,42 @@ namespace EclipseConnection
             WebException web = ex as WebException;
             HttpWebResponse resp = web != null ? web.Response as HttpWebResponse : null;
             meter.Error = resp != null ? "HTTP " + (int)resp.StatusCode : ex.Message;
-            if (resp != null) resp.Close();
+            if (resp != null)
+            {
+                int code = (int)resp.StatusCode;
+                string wait = resp.Headers["Retry-After"];
+                resp.Close();
+                if (code == 429 || code == 503)
+                {
+                    meter.Limited = WaitMinutes(wait);
+                    return;
+                }
+            }
             Thread.Sleep(300);
+        }
+
+        internal static int WaitMinutes(string header)
+        {
+            int seconds;
+            if (!int.TryParse(header, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out seconds) || seconds <= 0) return 60;
+            return Math.Min(1440, (seconds + 59) / 60);
+        }
+
+        static int LimitOf(Exception ex)
+        {
+            WebException web = ex as WebException;
+            HttpWebResponse resp = web != null ? web.Response as HttpWebResponse : null;
+            if (resp == null || (int)resp.StatusCode != 429 && (int)resp.StatusCode != 503) return -1;
+            int minutes = WaitMinutes(resp.Headers["Retry-After"]);
+            resp.Close();
+            return minutes;
         }
 
         static bool Enter(Meter meter, HttpWebRequest req)
         {
             lock (meter.Active)
             {
-                if (meter.Stop) return false;
+                if (meter.Stop || meter.Limited >= 0 || Interlocked.Read(ref meter.Bytes) >= meter.Cap) return false;
                 meter.Active.Add(req);
                 return true;
             }
@@ -235,6 +274,7 @@ namespace EclipseConnection
         static double Stage(SpeedState state, Action<Meter> body, long cap, Action<SpeedState> progress, Func<bool> cancelled)
         {
             Meter meter = new Meter();
+            meter.Cap = cap;
             Thread[] workers = new Thread[Streams];
             for (int i = 0; i < workers.Length; i++)
             {
@@ -262,7 +302,7 @@ namespace EclipseConnection
                         stopped = true;
                         break;
                     }
-                    if (warmBytes < 0 && now >= WarmMs)
+                    if (warmBytes < 0 && (now >= WarmMs || bytes >= cap / 4))
                     {
                         warmBytes = bytes;
                         warmAt = now;
@@ -274,7 +314,7 @@ namespace EclipseConnection
                     state.Mbps = shown;
                     state.Fraction = Math.Min(1, Math.Max(now / StageMs, bytes / (double)cap));
                     progress(state.Copy());
-                    if (now >= StageMs || bytes >= cap && warmBytes >= 0 && now - warmAt >= 500 || meter.Failures >= Streams * 3) break;
+                    if (meter.Limited >= 0 || now >= StageMs || bytes >= cap || meter.Failures >= Streams * 3) break;
                 }
             }
             finally
@@ -299,6 +339,7 @@ namespace EclipseConnection
                 foreach (Thread t in workers) t.Join(1500);
             }
             if (stopped) throw new SpeedCancelled();
+            if (meter.Limited >= 0 && (warmBytes < 0 || lastAt - warmAt < 1000)) throw new SpeedLimited(meter.Limited);
             if (lastBytes == 0) throw new IOException(meter.Error ?? Lang.T("speed.nodata"));
             return warmBytes >= 0 && lastAt - warmAt >= 300 && lastBytes > warmBytes ? Rate(lastBytes - warmBytes, (lastAt - warmAt) / 1000) : Rate(lastBytes, lastAt / 1000);
         }
@@ -310,7 +351,16 @@ namespace EclipseConnection
             {
                 state.Stage = SpeedStage.Ping;
                 progress(state.Copy());
-                state.Server = Location();
+                try
+                {
+                    state.Server = Location();
+                }
+                catch (WebException ex)
+                {
+                    int minutes = LimitOf(ex);
+                    if (minutes >= 0) throw new SpeedLimited(minutes);
+                    throw;
+                }
                 MeasurePing(state, progress, cancelled);
                 state.Stage = SpeedStage.Download;
                 state.Fraction = 0;

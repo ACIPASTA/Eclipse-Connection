@@ -89,7 +89,7 @@ Algunos equipos DPI cortan la conexión con un paquete RST falsificado que finge
 
 ### Prueba de velocidad
 
-La pestaña **Velocidad** mide tu conexión desde la aplicación: primero ping y variación, y después unos ocho segundos de descarga y otros tantos de subida. El servidor de medición es Cloudflare (`speed.cloudflare.com`) y solo se contacta cuando pulsas **Iniciar**. Una prueba usa entre 10 y 750 MB según tu línea, así que ten cuidado con las conexiones de datos limitados.
+La pestaña **Velocidad** mide tu conexión desde la aplicación: primero ping y variación, y después unos ocho segundos de descarga y otros tantos de subida. El servidor de medición es Cloudflare (`speed.cloudflare.com`) y solo se contacta cuando pulsas **Iniciar**. Una prueba usa entre 10 y 350 MB según tu línea, así que ten cuidado con las conexiones de datos limitados. Si Cloudflare limita temporalmente las pruebas desde tu conexión, la aplicación se detiene al instante y te dice cuándo volver a intentarlo.
 
 **Comparar con y sin** mide la velocidad con la protección activa, luego con la protección en pausa un momento, y muestra la diferencia. Diferencias de unos pocos puntos son variación normal de la línea. Los últimos 10 resultados se guardan en tu PC con su fecha y el estado de la protección, y **Borrar** los elimina.
 
@@ -174,7 +174,7 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 ### Con el paquete publicado (recomendado)
 
-1. Descarga `EclipseConnection-1.2.0.zip` desde la página de [Releases](../../releases) y extráelo.
+1. Descarga `EclipseConnection-1.2.1.zip` desde la página de [Releases](../../releases) y extráelo.
 2. Haz doble clic en `Kur.bat` y acepta el aviso de administrador.
 3. Cuando se abra el panel, pulsa el botón de encendido. La primera vez se recomienda pulsar **Buscar automáticamente el mejor método**.
 
@@ -261,9 +261,9 @@ El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall,
 
 - La salida va a `build\`. Los archivos de WinDivert se verifican y se colocan en `build\x64` y `build\x86`.
 - Para ejecutarla directamente desde `build\`, copia `WinDivert.dll` y `WinDivert64.sys` (en Windows de 32 bits, `WinDivert32.sys` de la carpeta `x86`) junto al exe. Por seguridad, **Servicio de Windows** e **Iniciar con Windows** solo se pueden activar en una aplicación instalada en `Program Files`, porque inician la aplicación con permisos de administrador.
-- `-Package` crea el paquete `dist\EclipseConnection-1.2.0.zip` y muestra su SHA-256.
+- `-Package` crea el paquete `dist\EclipseConnection-1.2.1.zip` y muestra su SHA-256.
 - La compilación usa el compilador de .NET Framework incluido en Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.2.0`), el paquete se sube automáticamente a GitHub Releases.
+- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.2.1`), el paquete se sube automáticamente a GitHub Releases.
 
 ### Estructura del proyecto
 

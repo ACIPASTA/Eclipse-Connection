@@ -89,7 +89,7 @@ Some DPI boxes cut a connection with a forged RST packet that pretends to come f
 
 ### Speed test
 
-The **Speed** tab measures your internet speed inside the app: ping and jitter first, then about eight seconds each of download and upload. The measurement server is Cloudflare (`speed.cloudflare.com`) and it is contacted only when you press **Start**. A test uses 10–750 MB depending on your line, so be careful on metered connections.
+The **Speed** tab measures your internet speed inside the app: ping and jitter first, then about eight seconds each of download and upload. The measurement server is Cloudflare (`speed.cloudflare.com`) and it is contacted only when you press **Start**. A test uses 10–350 MB depending on your line, so be careful on metered connections. If Cloudflare temporarily limits tests from your connection, the app stops at once and tells you when to try again.
 
 **Compare on/off** measures the speed with protection on, then with protection briefly paused, and shows the difference. Differences of a few percent are normal line variation. The last 10 results are kept on your PC with their date and protection state, and **Clear** removes them.
 
@@ -174,7 +174,7 @@ When you pick your provider, methods are tried in the order below and the first 
 
 ### From the release package (recommended)
 
-1. Download `EclipseConnection-1.2.0.zip` from the [Releases](../../releases) page and extract it.
+1. Download `EclipseConnection-1.2.1.zip` from the [Releases](../../releases) page and extract it.
 2. Double-click `Kur.bat` and approve the administrator prompt.
 3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
 
@@ -261,9 +261,9 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 
 - Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates the release package `dist\EclipseConnection-1.2.0.zip` and prints its SHA-256.
+- `-Package` creates the release package `dist\EclipseConnection-1.2.1.zip` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.2.0`) uploads the package to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.2.1`) uploads the package to GitHub Releases automatically.
 
 ### Project structure
 

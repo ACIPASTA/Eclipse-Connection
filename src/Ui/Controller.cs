@@ -491,6 +491,10 @@ namespace EclipseConnection
                 {
                     error = Lang.T("speed.cancelled");
                 }
+                catch (SpeedLimited ex)
+                {
+                    error = Lang.F("speed.limited", ex.Minutes);
+                }
                 catch (Exception ex)
                 {
                     error = Lang.F("speed.failed", ex.Message);

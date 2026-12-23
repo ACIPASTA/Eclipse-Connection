@@ -89,7 +89,7 @@ Bazı DPI cihazları bağlantıyı, sunucudan geliyormuş gibi görünen sahte b
 
 ### Hız testi
 
-**Hız** sekmesi internet hızını programın içinden ölçer: önce ping ve dalgalanma, ardından yaklaşık sekizer saniye indirme ve yükleme. Ölçüm sunucusu Cloudflare'dir (`speed.cloudflare.com`) ve yalnızca **Başlat** düğmesine bastığında bağlanılır. Test hıza göre 10–750 MB veri kullanır, bu yüzden kotalı hatlarda dikkatli ol.
+**Hız** sekmesi internet hızını programın içinden ölçer: önce ping ve dalgalanma, ardından yaklaşık sekizer saniye indirme ve yükleme. Ölçüm sunucusu Cloudflare'dir (`speed.cloudflare.com`) ve yalnızca **Başlat** düğmesine bastığında bağlanılır. Test hıza göre 10–350 MB veri kullanır, bu yüzden kotalı hatlarda dikkatli ol. Cloudflare bağlantından yapılan testleri geçici olarak sınırlarsa uygulama hemen durur ve ne zaman yeniden deneyebileceğini söyler.
 
 **Açık/kapalı karşılaştır**, hızı önce koruma açıkken, sonra koruma kısa süre duraklatılmışken ölçer ve farkı gösterir. Birkaç yüzdelik farklar hattın olağan dalgalanmasıdır. Son 10 sonuç tarih ve koruma durumuyla bilgisayarında saklanır, **Temizle** ile silinir.
 
@@ -174,7 +174,7 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 ### Hazır paketle (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.2.0.zip` dosyasını indir ve bir klasöre çıkar.
+1. [Releases](../../releases) sayfasından `EclipseConnection-1.2.1.zip` dosyasını indir ve bir klasöre çıkar.
 2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
 3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
@@ -261,9 +261,9 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 
 - Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.2.0.zip` paketini üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.2.1.zip` paketini üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.2.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.2.1` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
