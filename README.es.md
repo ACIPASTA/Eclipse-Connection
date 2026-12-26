@@ -194,7 +194,7 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 ### Con el paquete publicado (recomendado)
 
-1. Descarga `EclipseConnection-1.3.0.zip` desde la página de [Releases](../../releases) y extráelo.
+1. Descarga `EclipseConnection-1.3.1.zip` desde la página de [Releases](../../releases) y extráelo.
 2. Haz doble clic en `Kur.bat` y acepta el aviso de administrador.
 3. Cuando se abra el panel, pulsa el botón de encendido. La primera vez se recomienda pulsar **Buscar automáticamente el mejor método**.
 
@@ -281,9 +281,9 @@ El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall,
 
 - La salida va a `build\`. Los archivos de WinDivert se verifican y se colocan en `build\x64` y `build\x86`.
 - Para ejecutarla directamente desde `build\`, copia `WinDivert.dll` y `WinDivert64.sys` (en Windows de 32 bits, `WinDivert32.sys` de la carpeta `x86`) junto al exe. Por seguridad, **Servicio de Windows** e **Iniciar con Windows** solo se pueden activar en una aplicación instalada en `Program Files`, porque inician la aplicación con permisos de administrador.
-- `-Package` crea el paquete `dist\EclipseConnection-1.3.0.zip` y muestra su SHA-256.
+- `-Package` crea el paquete `dist\EclipseConnection-1.3.1.zip` y muestra su SHA-256.
 - La compilación usa el compilador de .NET Framework incluido en Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.3.0`), el paquete se sube automáticamente a GitHub Releases.
+- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.3.1`), el paquete se sube automáticamente a GitHub Releases.
 
 ### Estructura del proyecto
 
@@ -293,6 +293,7 @@ scripts/           Scripts de compilación e instalación (lang.ps1 contiene los
 src/Engine.cs      Motor de paquetes: división, señuelos, DNS, QUIC, protección contra RST falsos
 src/Flows.cs       Saludos en curso, reintentos y vigilancia de estado
 src/Sites.cs       Recuerda qué trato necesita cada sitio
+src/Driver.cs      Repara una entrada bloqueada del controlador WinDivert
 src/Host.cs        Ejecuta el motor con autorreparación, perfiles por red y uso compartido
 src/Strategy.cs    Métodos y recomendaciones por proveedor
 src/Prober.cs      Prueba automática y análisis a fondo
@@ -346,7 +347,9 @@ Prueba primero **Métodos → Análisis a fondo**. Si no basta, cambia el provee
 Por defecto solo se ven afectados los programas de la lista. Si añadiste un navegador o activaste **Aplicar también en navegadores**, actualiza a la versión 1.3.0 o posterior: las anteriores aplicaban el método completo a todos los sitios que abría ese navegador y bloqueaban QUIC en todos ellos, y algunos servidores no lo aceptan. Después comprueba que **Ajustes → Red → Método ligero en otros sitios** esté activado. Si usas **Cifrar todas las consultas DNS**, deja activado también **Servidores multimedia cercanos**. Si un sitio concreto sigue dando problemas, recárgalo una o dos veces: la aplicación cambia sola el trato de ese sitio.
 
 **Aparece un error de que no se pudo cargar el controlador.**
-El código de error del panel indica el motivo: `577` no se pudo verificar la firma del controlador, `1275` un software de seguridad bloqueó el controlador, `1753` el servicio Motor de filtrado de base (BFE) de Windows no está en ejecución. WinDivert está firmado y funciona con el Arranque seguro (Secure Boot) activado.
+El código de error del panel indica el motivo: `577` no se pudo verificar la firma del controlador, `1058` la entrada del controlador en Windows quedó desactivada, `1275` un software de seguridad bloqueó el controlador, `1753` el servicio Motor de filtrado de base (BFE) de Windows no está en ejecución. WinDivert está firmado y funciona con el Arranque seguro (Secure Boot) activado.
+
+Con `1058`, la versión 1.3.1 y posteriores eliminan la entrada desactivada y lo vuelven a intentar solas. Si el error continúa, cierra GoodbyeDPI, zapret y herramientas similares y elige **Reiniciar** (no **Apagar**: con el Inicio rápido, Windows puede conservar el estado anterior). Si vuelve a aparecer, ejecuta `sc.exe delete WinDivert` en un terminal abierto como administrador y reinicia otra vez. Solo se elimina la entrada; la aplicación la crea de nuevo.
 
 **¿Dónde están los ajustes y los registros?**
 En `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`. Solo los administradores pueden escribir en esta carpeta.

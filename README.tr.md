@@ -194,7 +194,7 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 ### Hazır paketle (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.3.0.zip` dosyasını indir ve bir klasöre çıkar.
+1. [Releases](../../releases) sayfasından `EclipseConnection-1.3.1.zip` dosyasını indir ve bir klasöre çıkar.
 2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
 3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
@@ -281,9 +281,9 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 
 - Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.3.0.zip` paketini üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.3.1.zip` paketini üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.3.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.3.1` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
@@ -293,6 +293,7 @@ scripts/           Derleme ve kurulum betikleri (lang.ps1 kurulum metinlerini i�
 src/Engine.cs      Paket motoru: bölme, sahte paket, DNS, QUIC, sahte RST koruması
 src/Flows.cs       Açık el sıkışmalar, yeniden denemeler ve sağlık izleme
 src/Sites.cs       Hangi siteye nasıl davranılacağını hatırlar
+src/Driver.cs      Takılı kalan WinDivert sürücü kaydını onarır
 src/Host.cs        Motoru kendini onarma, ağ profilleri ve paylaşımla çalıştırır
 src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
 src/Prober.cs      Otomatik test ve derin tarama
@@ -346,7 +347,9 @@ Evet. Bilgisayar Wi-Fi yayını yapmaz, bunu modem yapar. Bilgisayarı modeme Et
 Varsayılan olarak yalnızca listedeki programlar etkilenir. Listeye tarayıcı eklediysen ya da **Tarayıcılarda da uygula** açıksa 1.3.0 veya üstüne güncelle: önceki sürümler böyle bir tarayıcının açtığı her siteye tam yöntemi uyguluyor ve hepsinde QUIC'i engelliyordu, bazı sunucular da bunu kabul etmiyor. Ardından **Ayarlar → Ağ → Diğer sitelerde hafif yöntem** seçeneğinin açık olduğuna bak. **Tüm DNS sorgularını şifrele** açıksa **Yakın medya sunucuları** da açık kalsın. Tek bir site hâlâ sorun çıkarıyorsa sayfayı bir iki kez yenile; uygulama o siteye davranışını kendiliğinden değiştirir.
 
 **Sürücü yüklenemedi hatası alıyorum.**
-Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
+Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1058` sürücünün Windows kaydı devre dışı kalmış, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
+
+`1058` hatasında 1.3.1 ve üstü, devre dışı kaydı kendisi silip yeniden dener. Hata sürerse GoodbyeDPI, zapret ve benzeri araçları kapatıp **Yeniden başlat**'ı seç (**Kapat** değil: Hızlı Başlatma açıkken Windows eski durumu koruyabilir). Yine gelirse yönetici olarak açılmış bir terminalde `sc.exe delete WinDivert` komutunu çalıştırıp bilgisayarı bir kez daha yeniden başlat. Bu komut yalnızca kaydı siler, uygulama onu yeniden oluşturur.
 
 **Ayarlar ve günlükler nerede?**
 `%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`. Bu klasöre yalnızca yöneticiler yazabilir.

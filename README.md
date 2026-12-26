@@ -194,7 +194,7 @@ When you pick your provider, methods are tried in the order below and the first 
 
 ### From the release package (recommended)
 
-1. Download `EclipseConnection-1.3.0.zip` from the [Releases](../../releases) page and extract it.
+1. Download `EclipseConnection-1.3.1.zip` from the [Releases](../../releases) page and extract it.
 2. Double-click `Kur.bat` and approve the administrator prompt.
 3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
 
@@ -281,9 +281,9 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 
 - Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates the release package `dist\EclipseConnection-1.3.0.zip` and prints its SHA-256.
+- `-Package` creates the release package `dist\EclipseConnection-1.3.1.zip` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.3.0`) uploads the package to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.3.1`) uploads the package to GitHub Releases automatically.
 
 ### Project structure
 
@@ -293,6 +293,7 @@ scripts/           Build and setup scripts (lang.ps1 holds setup texts)
 src/Engine.cs      Packet engine: splitting, decoys, DNS, QUIC, fake RST guard
 src/Flows.cs       Open handshakes, retries and health watch
 src/Sites.cs       Remembers which treatment each site needs
+src/Driver.cs      Repairs a stuck WinDivert driver entry
 src/Host.cs        Runs the engine with self-healing, network profiles and sharing
 src/Strategy.cs    Methods and provider recommendations
 src/Prober.cs      Automatic test and deep scan
@@ -346,7 +347,9 @@ Try **Methods → Deep scan** first. If that fails, change the **Secure DNS** pr
 By default only programs on the list are affected. If you added a browser or turned on **Apply in browsers too**, update to 1.3.0 or newer: earlier versions used the full method on every site such a browser opened and blocked QUIC for all of them, and some servers don't accept that. Then check that **Settings → Network → Gentle method for other sites** is on. If you use **Encrypt all DNS queries**, keep **Nearby media servers** on too. If one site still has trouble, reload it once or twice: the app changes its treatment for that site by itself.
 
 **I get a driver could not be loaded error.**
-The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
+The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1058` the driver's Windows entry is stuck as disabled, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
+
+For `1058`, version 1.3.1 and newer remove the disabled entry and retry by themselves. If the error stays, close GoodbyeDPI, zapret and similar tools and choose **Restart** (not **Shut down**: with Fast Startup, Windows may keep the old state). If it still comes back, run `sc.exe delete WinDivert` in a terminal opened as administrator and restart once more. This removes only the entry; the app creates it again.
 
 **Where are the settings and logs?**
 In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`. Only administrators can write to this folder.

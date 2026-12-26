@@ -221,7 +221,8 @@ namespace EclipseConnection
             {
                 using (ServiceController sc = new ServiceController("WinDivert"))
                 {
-                    return sc.Status.ToString();
+                    bool live = sc.Status == ServiceControllerStatus.Running;
+                    return live ? sc.Status.ToString() : (sc.Status + " " + DriverEntry.Values()).Trim();
                 }
             }
             catch (Exception)

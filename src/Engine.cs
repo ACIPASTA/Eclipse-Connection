@@ -419,22 +419,33 @@ namespace EclipseConnection
             }
         }
 
+        static int TryOpen(string filter, short priority, ulong flags, out IntPtr h)
+        {
+            h = Divert.WinDivertOpen(filter, 0, priority, flags);
+            int err = Marshal.GetLastWin32Error();
+            if (h != IntPtr.Zero && h != new IntPtr(-1)) return 0;
+            return err == 0 ? -1 : err;
+        }
+
         static IntPtr Open(string filter, short priority, ulong flags)
         {
-            IntPtr h = Divert.WinDivertOpen(filter, 0, priority, flags);
-            if (h == IntPtr.Zero || h == new IntPtr(-1))
+            IntPtr h;
+            int err = TryOpen(filter, priority, flags, out h);
+            if (err == 0) return h;
+            bool alone = Conflicts.Running().Length == 0;
+            if (err == 654 && alone && Shell.Run("sc.exe", "stop WinDivert") == 0)
             {
-                int err = Marshal.GetLastWin32Error();
-                if (err == 654 && Conflicts.Running().Length == 0 && Shell.Run("sc.exe", "stop WinDivert") == 0)
-                {
-                    Log.Write(Lang.T("log.olddriver"));
-                    Thread.Sleep(500);
-                    h = Divert.WinDivertOpen(filter, 0, priority, flags);
-                    if (h != IntPtr.Zero && h != new IntPtr(-1)) return h;
-                    err = Marshal.GetLastWin32Error();
-                }
-                throw new EngineException(Describe(err, filter));
+                Log.Write(Lang.T("log.olddriver"));
+                Thread.Sleep(500);
+                err = TryOpen(filter, priority, flags, out h);
             }
+            if (alone && DriverEntry.Stuck(err))
+            {
+                IntPtr late = IntPtr.Zero;
+                err = DriverEntry.Revive(err, DriverEntry.Read, DriverEntry.Remove, delegate { return TryOpen(filter, priority, flags, out late); }, Thread.Sleep);
+                h = late;
+            }
+            if (err != 0) throw new EngineException(Describe(err, filter));
             return h;
         }
 
@@ -454,6 +465,7 @@ namespace EclipseConnection
                     return Lang.T("err.87");
                 case 577: return Lang.T("err.577");
                 case 654: return Lang.T("err.654");
+                case 1058: return Lang.T("err.1058");
                 case 1060: return Lang.T("err.1060");
                 case 1072: return Lang.T("err.1072");
                 case 1275: return Lang.T("err.1275");
