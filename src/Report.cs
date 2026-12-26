@@ -292,6 +292,7 @@ namespace EclipseConnection
             w.Item(Lang.T("set.voice"), OnOff(cfg.VoiceGuard));
             w.Item(Lang.T("set.everywhere"), OnOff(cfg.Everywhere));
             w.Item(Lang.T("set.dnsall"), OnOff(cfg.DnsAll));
+            w.Item(Lang.T("set.near"), OnOff(cfg.NearMedia));
             w.Item(Lang.T("set.heal"), OnOff(cfg.SelfHeal));
             w.Item(Lang.T("set.profiles"), OnOff(cfg.Profiles) + (cfg.Profiles ? " · " + Lang.F("rep.saved", cfg.Networks.Count) : ""));
             w.Item(Lang.T("set.lan"), OnOff(cfg.LanShare));
@@ -400,6 +401,17 @@ namespace EclipseConnection
                 w.Item(Lang.T("rep.dns.system"), verdict);
             }
 
+            if (cancelled()) return null;
+            w.Title(Lang.T("rep.near"));
+            progress(Lang.T("rep.p.near"));
+            NearResult[] distances = NearDns.MeasureAll();
+            NearResult closest = NearDns.Choose(distances, cfg.Dns);
+            foreach (NearResult n in distances)
+            {
+                string value = n.Answers > 0 ? Lang.F("rep.near.v", Math.Round(n.Average), n.Answers, n.Times.Length) : Lang.T("rep.none");
+                w.Item(n.Provider.Name, value + (n == closest ? " · " + Lang.T("rep.near.pick") : ""));
+            }
+
             w.Title(Lang.T("rep.direct"));
             IPAddress target = trusted.Count > 0 ? trusted[0] : null;
             DohClient doh = new DohClient(cfg.Dns);
@@ -433,17 +445,17 @@ namespace EclipseConnection
                 progress(Lang.T("rep.p.methods"));
                 Isp isp = Isp.Find(cfg.Isp);
                 Engine engine = null;
+                string soft = "";
                 try
                 {
                     engine = new Engine(cfg, true);
                     engine.Start();
+                    soft = f.Direct != null && f.Direct.Kind == LinkKind.Ok ? Soft.Open : Prober.FindSoft(engine, ips, cancelled) ?? "";
                     foreach (Strategy s in isp.Ordered(cfg))
                     {
                         if (cancelled()) return null;
                         progress(Lang.F("probe.trying", s.Name));
-                        engine.SetTest(s);
-                        Thread.Sleep(60);
-                        int ms = Prober.ProbeTwice(ips, 4000);
+                        int ms = Prober.ProbeTwice(ips, 4000, engine, s, Soft.Hop(soft));
                         f.Tested = true;
                         if (ms >= 0)
                         {
@@ -453,7 +465,6 @@ namespace EclipseConnection
                         }
                         w.Item(s.Name, ms >= 0 ? Lang.F("rep.method.ok", ms) : Lang.T("rep.method.fail"));
                     }
-                    engine.SetTest(null);
                     f.Observed = engine.HopTtl(ips[0]);
                 }
                 catch (Exception ex)
@@ -465,6 +476,7 @@ namespace EclipseConnection
                     if (engine != null) engine.Stop();
                 }
                 w.Title(Lang.T("rep.ttl"));
+                if (f.Best.Length > 0) w.Item(Lang.T("rep.soft"), Soft.Describe(soft));
                 if (f.Observed > 0)
                 {
                     int initial = f.Observed <= 64 ? 64 : f.Observed <= 128 ? 128 : 255;

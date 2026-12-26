@@ -693,6 +693,7 @@ namespace EclipseConnection
                 Config.Best = report.Best;
                 Config.Baseline = report.Baseline;
                 Config.Tested = DateTime.Now.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+                if (report.Soft.Length > 0) Config.Soft = report.Soft;
                 if (report.Best.Length > 0)
                 {
                     Config.Strategy = report.Best;

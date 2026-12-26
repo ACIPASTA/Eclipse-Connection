@@ -389,6 +389,7 @@ namespace EclipseConnection
         public string Best = "";
         public string Tested = "";
         public bool Baseline;
+        public string Soft = "";
         public string Seen = "";
         public List<TestRecord> Tests = new List<TestRecord>();
     }
@@ -399,10 +400,12 @@ namespace EclipseConnection
         public string Isp = "other";
         public string Dns = "cloudflare";
         public bool DnsAll;
+        public bool NearMedia = true;
         public bool BlockQuic = true;
         public bool VoiceGuard;
         public bool ResetGuard = true;
         public bool Everywhere;
+        public bool Gentle = true;
         public bool AutoConnect = true;
         public bool StartHidden = true;
         public bool TrayHintShown;
@@ -417,6 +420,7 @@ namespace EclipseConnection
         public string Best = "";
         public string Tested = "";
         public bool Baseline;
+        public string Soft = "";
         public CustomStrategy Custom = new CustomStrategy();
         public List<TestRecord> Tests = new List<TestRecord>();
         public List<TargetApp> Targets = new List<TargetApp>();
@@ -444,6 +448,11 @@ namespace EclipseConnection
         public bool DnsEnabled
         {
             get { return !string.Equals(Dns, "off", StringComparison.OrdinalIgnoreCase); }
+        }
+
+        public bool SeeksNearMedia
+        {
+            get { return NearMedia && ((DnsEnabled && DnsAll) || LanShare); }
         }
 
         public TestRecord TestFor(string id)
@@ -586,6 +595,7 @@ namespace EclipseConnection
                     else if (k == "best") net.Best = v;
                     else if (k == "tested") net.Tested = v;
                     else if (k == "baseline") net.Baseline = Flag(v);
+                    else if (k == "soft") net.Soft = EclipseConnection.Soft.Clean(v);
                     else if (k == "seen") net.Seen = v;
                     else if (k == "tests") net.Tests = TestRecord.UnpackAll(v);
                     continue;
@@ -596,10 +606,12 @@ namespace EclipseConnection
                     case "isp": c.Isp = v; break;
                     case "dns": c.Dns = v; break;
                     case "dnsall": c.DnsAll = Flag(v); break;
+                    case "near": c.NearMedia = Flag(v); break;
                     case "quic": c.BlockQuic = Flag(v); break;
                     case "voice": c.VoiceGuard = Flag(v); break;
                     case "resetguard": c.ResetGuard = Flag(v); break;
                     case "everywhere": c.Everywhere = Flag(v); break;
+                    case "gentle": c.Gentle = Flag(v); break;
                     case "autoconnect": c.AutoConnect = Flag(v); break;
                     case "hidden": c.StartHidden = Flag(v); break;
                     case "trayhint": c.TrayHintShown = Flag(v); break;
@@ -614,6 +626,7 @@ namespace EclipseConnection
                     case "best": c.Best = v; break;
                     case "tested": c.Tested = v; break;
                     case "baseline": c.Baseline = Flag(v); break;
+                    case "soft": c.Soft = EclipseConnection.Soft.Clean(v); break;
                     case "custom.fooling": c.Custom.Fooling = Int(v, Fool.AutoTtl) & Fool.All; break;
                     case "custom.ttl": c.Custom.FakeTtl = Math.Max(1, Math.Min(64, Int(v, 5))); break;
                     case "custom.repeat": c.Custom.Repeat = Math.Max(1, Math.Min(5, Int(v, 1))); break;
@@ -662,10 +675,12 @@ namespace EclipseConnection
             sb.Append("isp=").Append(Clean(Isp)).Append('\n');
             sb.Append("dns=").Append(Clean(Dns)).Append('\n');
             sb.Append("dnsall=").Append(DnsAll ? 1 : 0).Append('\n');
+            sb.Append("near=").Append(NearMedia ? 1 : 0).Append('\n');
             sb.Append("quic=").Append(BlockQuic ? 1 : 0).Append('\n');
             sb.Append("voice=").Append(VoiceGuard ? 1 : 0).Append('\n');
             sb.Append("resetguard=").Append(ResetGuard ? 1 : 0).Append('\n');
             sb.Append("everywhere=").Append(Everywhere ? 1 : 0).Append('\n');
+            sb.Append("gentle=").Append(Gentle ? 1 : 0).Append('\n');
             sb.Append("autoconnect=").Append(AutoConnect ? 1 : 0).Append('\n');
             sb.Append("hidden=").Append(StartHidden ? 1 : 0).Append('\n');
             sb.Append("trayhint=").Append(TrayHintShown ? 1 : 0).Append('\n');
@@ -680,6 +695,7 @@ namespace EclipseConnection
             sb.Append("best=").Append(Clean(Best)).Append('\n');
             sb.Append("tested=").Append(Clean(Tested)).Append('\n');
             sb.Append("baseline=").Append(Baseline ? 1 : 0).Append('\n');
+            sb.Append("soft=").Append(Clean(Soft)).Append('\n');
             sb.Append("custom.fooling=").Append(Custom.Fooling.ToString(CultureInfo.InvariantCulture)).Append('\n');
             sb.Append("custom.ttl=").Append(Custom.FakeTtl.ToString(CultureInfo.InvariantCulture)).Append('\n');
             sb.Append("custom.repeat=").Append(Custom.Repeat.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -712,6 +728,7 @@ namespace EclipseConnection
                 sb.Append("best=").Append(Clean(n.Best)).Append('\n');
                 sb.Append("tested=").Append(Clean(n.Tested)).Append('\n');
                 sb.Append("baseline=").Append(n.Baseline ? 1 : 0).Append('\n');
+                sb.Append("soft=").Append(Clean(n.Soft)).Append('\n');
                 sb.Append("seen=").Append(Clean(n.Seen)).Append('\n');
                 sb.Append("tests=").Append(TestRecord.Pack(n.Tests)).Append('\n');
             }

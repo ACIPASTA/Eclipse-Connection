@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
@@ -14,6 +15,7 @@ namespace EclipseConnection
         public bool Baseline;
         public bool Resolved;
         public string Best = "";
+        public string Soft = "";
         public readonly List<TestRecord> Records = new List<TestRecord>();
         public string Error;
     }
@@ -31,6 +33,8 @@ namespace EclipseConnection
     internal static class Prober
     {
         public static readonly string[] Hosts = { "discord.com", "gateway.discord.gg", "cdn.discordapp.com" };
+        const int DirectWait = 3000;
+        const int SoftWait = 1500;
 
         public static IPAddress Resolve(DohClient doh, string host)
         {
@@ -58,12 +62,24 @@ namespace EclipseConnection
 
         public static int Probe(IPAddress ip, string host, int timeout)
         {
+            return Probe(ip, host, timeout, null, null, 0, false);
+        }
+
+        static int Probe(IPAddress ip, string host, int timeout, Engine engine, Strategy strategy, int hop, bool strict)
+        {
             Stopwatch sw = Stopwatch.StartNew();
+            int port = 0;
             try
             {
                 using (TcpClient tcp = new TcpClient(ip.AddressFamily))
                 {
                     tcp.NoDelay = true;
+                    if (engine != null)
+                    {
+                        tcp.Client.Bind(new IPEndPoint(ip.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Any : IPAddress.IPv6Any, 0));
+                        port = ((IPEndPoint)tcp.Client.LocalEndPoint).Port;
+                        engine.Assign(port, strategy, hop);
+                    }
                     IAsyncResult ar = tcp.BeginConnect(ip, 443, null, null);
                     if (!ar.AsyncWaitHandle.WaitOne(timeout)) return -1;
                     tcp.EndConnect(ar);
@@ -83,24 +99,30 @@ namespace EclipseConnection
                             if (k <= 0) break;
                             got += k;
                         }
-                        if (got >= 5 && Encoding.ASCII.GetString(buf, 0, 5) == "HTTP/") return (int)sw.ElapsedMilliseconds;
+                        if (got < 5 || Encoding.ASCII.GetString(buf, 0, 5) != "HTTP/" || (strict && engine.Disturbed(port))) return -1;
+                        return (int)sw.ElapsedMilliseconds;
                     }
                 }
             }
             catch (Exception)
             {
             }
+            finally
+            {
+                if (port != 0) engine.Release(port);
+            }
             return -1;
         }
 
-        internal static int ProbeAll(IPAddress[] ips, int timeout)
+        internal static int ProbeAll(IPAddress[] ips, int timeout, Engine engine, Strategy strategy, int hop, bool strict = false)
         {
             int[] results = new int[ips.Length];
             Thread[] workers = new Thread[ips.Length];
             for (int i = 0; i < ips.Length; i++)
             {
                 int index = i;
-                workers[i] = new Thread(delegate() { results[index] = Probe(ips[index], Hosts[index], timeout); });
+                results[i] = -1;
+                workers[i] = new Thread(delegate() { results[index] = Probe(ips[index], Hosts[index], timeout, engine, strategy, hop, strict); });
                 workers[i].IsBackground = true;
                 workers[i].Start();
             }
@@ -114,12 +136,70 @@ namespace EclipseConnection
             return (int)(sum / results.Length);
         }
 
-        internal static int ProbeTwice(IPAddress[] ips, int timeout)
+        internal static int ProbeTwice(IPAddress[] ips, int timeout, Engine engine, Strategy strategy, int hop, bool strict = false)
         {
-            int first = ProbeAll(ips, timeout);
+            int first = ProbeAll(ips, timeout, engine, strategy, hop, strict);
             if (first < 0) return -1;
-            int second = ProbeAll(ips, timeout);
+            int second = ProbeAll(ips, timeout, engine, strategy, hop, strict);
             return second < 0 ? -1 : (first + second) / 2;
+        }
+
+        static bool[] SweepHops(IPAddress ip, Engine engine)
+        {
+            bool[] passed = new bool[Soft.LastHop + 1];
+            Thread[] workers = new Thread[passed.Length];
+            for (int i = Soft.FirstHop; i < passed.Length; i++)
+            {
+                int hop = i;
+                workers[i] = new Thread(delegate() { passed[hop] = Probe(ip, Hosts[0], SoftWait, engine, Strategy.Low(hop), 0, true) >= 0; });
+                workers[i].IsBackground = true;
+                workers[i].Start();
+            }
+            for (int i = Soft.FirstHop; i < workers.Length; i++) workers[i].Join(SoftWait * 3 + 1000);
+            return passed;
+        }
+
+        internal static bool SoftWorks(Engine engine, IPAddress[] ips, string soft)
+        {
+            int hop = Soft.Hop(soft);
+            Strategy s = hop > 0 ? Strategy.Low(hop) : soft == Soft.Split ? Strategy.Cut : soft == Soft.Reverse ? Strategy.Swap : null;
+            return s != null && ProbeTwice(ips, SoftWait, engine, s, 0, true) >= 0;
+        }
+
+        public static string FindSoft(Engine engine, IPAddress[] ips, Func<bool> cancelled)
+        {
+            bool[] passed = SweepHops(ips[0], engine);
+            for (int hop = Soft.FirstHop; hop < passed.Length; hop++)
+            {
+                if (cancelled != null && cancelled()) return null;
+                string soft = hop.ToString(CultureInfo.InvariantCulture);
+                if (passed[hop] && SoftWorks(engine, ips, soft)) return soft;
+            }
+            foreach (string soft in new string[] { Soft.Split, Soft.Reverse })
+            {
+                if (cancelled != null && cancelled()) return null;
+                if (SoftWorks(engine, ips, soft)) return soft;
+            }
+            return Soft.Full;
+        }
+
+        public static bool Direct(Engine engine, IPAddress[] ips)
+        {
+            return ProbeAll(ips, DirectWait, engine, Strategy.Raw, 0) >= 0;
+        }
+
+        public static bool Works(Engine engine, IPAddress[] ips)
+        {
+            return ProbeTwice(ips, DirectWait, engine, engine.Active, Soft.Hop(engine.SoftKind)) >= 0;
+        }
+
+        public static string Measure(Engine engine, IPAddress[] ips, Func<bool> cancelled)
+        {
+            string known = engine.SoftKind;
+            if (SoftWorks(engine, ips, known)) return known;
+            if (Direct(engine, ips)) return known.Length > 0 ? known : Soft.Open;
+            string soft = FindSoft(engine, ips, cancelled);
+            return soft == Soft.Full && !Works(engine, ips) ? null : soft;
         }
 
         public static IPAddress[] ResolveAll(DohClient doh)
@@ -216,9 +296,7 @@ namespace EclipseConnection
                         }
                         report.Tried++;
                         progress(Lang.F("scan.trying", report.Tried, report.Total, good.Count));
-                        engine.SetTest(Strategy.FromCustom(c));
-                        Thread.Sleep(30);
-                        int ms = ProbeAll(ips, 2200);
+                        int ms = ProbeAll(ips, 2200, engine, Strategy.FromCustom(c), 0);
                         if (ms < 0) continue;
                         good.Add(new KeyValuePair<int, CustomStrategy>(ms, c));
                         if ((c.Fooling & Fool.Ttl) != 0) ttls.Add(c.FakeTtl);
@@ -236,14 +314,13 @@ namespace EclipseConnection
                             return report;
                         }
                         progress(Lang.F("scan.final", i + 1, good.Count));
-                        engine.SetTest(Strategy.FromCustom(good[i].Value));
-                        Thread.Sleep(30);
+                        Strategy finalist = Strategy.FromCustom(good[i].Value);
                         long score = Risk(good[i].Value, ttls);
                         int sum = 0;
                         int passed = 0;
                         for (int round = 0; round < 3; round++)
                         {
-                            int ms = ProbeAll(ips, 3000);
+                            int ms = ProbeAll(ips, 3000, engine, finalist, 0);
                             if (ms < 0)
                             {
                                 score += 100000;
@@ -262,7 +339,6 @@ namespace EclipseConnection
                 }
                 finally
                 {
-                    engine.SetTest(null);
                     engine.Stop();
                 }
             }
@@ -281,12 +357,12 @@ namespace EclipseConnection
             return report;
         }
 
-        public static ProbeReport Run(AppConfig cfg, Action<string> progress)
+        public static ProbeReport Run(AppConfig cfg, Action<string> progress, Func<bool> cancelled)
         {
-            return Run(cfg, progress, null);
+            return Run(cfg, null, progress, cancelled);
         }
 
-        public static ProbeReport Run(AppConfig cfg, Action<string> progress, Func<bool> cancelled)
+        public static ProbeReport Run(AppConfig cfg, Engine live, Action<string> progress, Func<bool> cancelled)
         {
             ProbeReport report = new ProbeReport();
             Isp isp = Isp.Find(cfg.Isp);
@@ -302,12 +378,21 @@ namespace EclipseConnection
                     return report;
                 }
                 report.Resolved = true;
-                progress(Lang.T("probe.direct"));
-                report.Baseline = ProbeAll(ips, 3500) >= 0;
-                Engine engine = new Engine(cfg, true);
-                engine.Start();
+                Engine engine = live ?? new Engine(cfg, true);
+                if (live == null) engine.Start();
                 try
                 {
+                    progress(Lang.T("probe.direct"));
+                    report.Baseline = Direct(engine, ips);
+                    if (report.Baseline)
+                    {
+                        report.Soft = cfg.Soft.Length > 0 ? cfg.Soft : Soft.Open;
+                    }
+                    else
+                    {
+                        progress(Lang.T("probe.soft"));
+                        report.Soft = FindSoft(engine, ips, cancelled) ?? "";
+                    }
                     foreach (Strategy s in order)
                     {
                         if (cancelled != null && cancelled())
@@ -316,9 +401,7 @@ namespace EclipseConnection
                             break;
                         }
                         progress(Lang.F("probe.trying", s.Name));
-                        engine.SetTest(s);
-                        Thread.Sleep(60);
-                        int ms = ProbeTwice(ips, 4000);
+                        int ms = ProbeTwice(ips, 4000, engine, s, Soft.Hop(report.Soft));
                         TestRecord r = new TestRecord();
                         r.Id = s.Id;
                         r.Ok = ms >= 0;
@@ -329,8 +412,7 @@ namespace EclipseConnection
                 }
                 finally
                 {
-                    engine.SetTest(null);
-                    engine.Stop();
+                    if (live == null) engine.Stop();
                 }
                 foreach (Strategy s in order)
                 {
@@ -341,6 +423,7 @@ namespace EclipseConnection
                         break;
                     }
                 }
+                if (report.Best.Length == 0) report.Soft = "";
             }
             catch (EngineException ex)
             {

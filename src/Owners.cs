@@ -167,6 +167,7 @@ namespace EclipseConnection
         readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly List<string> suffixes = new List<string>();
         readonly HashSet<string> domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public Targets(IEnumerable<TargetApp> apps)
         {
@@ -180,6 +181,7 @@ namespace EclipseConnection
                     if (x.Length == 0) continue;
                     if (x.IndexOf('\\') >= 0) suffixes.Add("\\" + x.TrimStart('\\'));
                     else names.Add(x);
+                    if (app.BuiltIn) closed.Add(x.Substring(x.LastIndexOf('\\') + 1));
                 }
                 foreach (string raw in app.Domains)
                 {
@@ -200,19 +202,20 @@ namespace EclipseConnection
             get { return domains.Count; }
         }
 
+        static string FileOf(string path)
+        {
+            return path.Substring(path.LastIndexOf('\\') + 1);
+        }
+
+        public bool Closed(string path)
+        {
+            return !string.IsNullOrEmpty(path) && closed.Contains(FileOf(path)) && Match(path);
+        }
+
         public bool Match(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
-            string file;
-            try
-            {
-                file = System.IO.Path.GetFileName(path);
-            }
-            catch (ArgumentException)
-            {
-                return false;
-            }
-            if (names.Contains(file)) return true;
+            if (names.Contains(FileOf(path))) return true;
             foreach (string s in suffixes)
             {
                 if (path.EndsWith(s, StringComparison.OrdinalIgnoreCase)) return true;

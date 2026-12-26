@@ -114,8 +114,14 @@ namespace EclipseConnection
     internal sealed class LanShare : IDisposable
     {
         const int MaxSessions = 256;
-        const int MaxPending = 64;
+        const int MaxPending = 512;
         const int AnswerTtl = 60;
+        const int UdpAnswer = 1232;
+        const int ListedWait = 3500;
+        const int OtherWait = 2000;
+        const int SystemWait = 1500;
+        const int ConnectWait = 3000;
+        const int MaxAddresses = 3;
         const string Canary = "use-application-dns.net";
 
         sealed class Binding
@@ -128,7 +134,6 @@ namespace EclipseConnection
         readonly Targets targets;
         readonly DohClient doh;
         readonly DnsCache answers = new DnsCache();
-        readonly DnsCache upstream = new DnsCache();
         readonly Action<IPAddress> allow;
         readonly object gate = new object();
         readonly List<Binding> bindings = new List<Binding>();
@@ -137,6 +142,7 @@ namespace EclipseConnection
         string addresses = "";
         string error = "";
         volatile bool running;
+        volatile HashSet<string> localSuffixes;
         int sessions;
         int pending;
         long queries;
@@ -147,6 +153,11 @@ namespace EclipseConnection
             targets = new Targets(cfg.Targets);
             doh = new DohClient(cfg.Dns);
             this.allow = allow;
+        }
+
+        public void SetNear(string provider)
+        {
+            doh.SetNear(provider);
         }
 
         public bool Listening
@@ -227,6 +238,8 @@ namespace EclipseConnection
 
         public void Start()
         {
+            localSuffixes = LocalNames.Suffixes();
+            doh.Warm();
             lock (gate)
             {
                 running = true;
@@ -236,6 +249,10 @@ namespace EclipseConnection
 
         public void Refresh()
         {
+            doh.Reset();
+            answers.Clear();
+            localSuffixes = LocalNames.Suffixes();
+            doh.Warm();
             List<LanAddress> found = Discover();
             lock (gate)
             {
@@ -412,18 +429,15 @@ namespace EclipseConnection
                     continue;
                 }
                 Socket socket = b.Socket;
-                ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try
-                    {
-                        Reply(socket, Forward(query, false), client);
-                    }
-                    finally
-                    {
-                        Interlocked.Decrement(ref pending);
-                    }
-                });
+                Task work = Task.Run(delegate { return Relay(socket, query, client); });
             }
+        }
+
+        async Task Relay(Socket socket, byte[] query, IPEndPoint client)
+        {
+            byte[] reply = await ForwardAsync(query, false, client.Address).ConfigureAwait(false);
+            Interlocked.Decrement(ref pending);
+            Reply(socket, reply, client);
         }
 
         static void Reply(Socket s, byte[] data, EndPoint to)
@@ -498,7 +512,7 @@ namespace EclipseConnection
                     if (query == null) break;
                     bool forward;
                     byte[] reply = Answer(query, net.Address, out forward);
-                    if (forward) reply = Forward(query, true);
+                    if (forward) reply = ForwardAsync(query, true, ((IPEndPoint)client.RemoteEndPoint).Address).GetAwaiter().GetResult();
                     if (reply == null) break;
                     byte[] framed = new byte[reply.Length + 2];
                     Bin.W16(framed, 0, reply.Length);
@@ -602,49 +616,45 @@ namespace EclipseConnection
             return null;
         }
 
-        internal byte[] Forward(byte[] q, bool tcp)
+        async Task<byte[]> Lookup(string name, string key, byte[] query, bool listed, IPAddress client)
+        {
+            byte[] r = answers.Get(key);
+            if (r != null) return r;
+            bool local = !listed && LocalNames.Match(name, localSuffixes);
+            if (!local && (listed || doh.Ready())) r = await doh.ResolveAsync(query, listed ? ListedWait : OtherWait, listed).ConfigureAwait(false);
+            if (!listed && !DnsMsg.Good(r))
+            {
+                List<IPEndPoint> servers = PlainDns.Machine();
+                servers.RemoveAll(delegate(IPEndPoint s) { return s.Address.Equals(client); });
+                r = await PlainDns.QueryAsync(query, servers, SystemWait).ConfigureAwait(false) ?? r;
+            }
+            if (!DnsMsg.Good(r)) return answers.Stale(key) ?? r;
+            answers.Put(key, r, DnsMsg.KeepSeconds(r));
+            return r;
+        }
+
+        async Task<byte[]> ForwardAsync(byte[] q, bool tcp, IPAddress client)
         {
             string name;
             int qtype;
             int qclass;
-            if (!DnsMsg.ParseQuery(q, 0, q.Length, out name, out qtype, out qclass)) return Failure(q, 1);
-            int end = QuestionEnd(q);
-            if (end < 0) return Failure(q, 1);
-            string key = name + "/" + qtype + "/" + qclass;
-            byte[] cached = answers.Get(key);
-            byte[] r;
-            if (cached != null)
+            if (!DnsMsg.ParseQuery(q, 0, q.Length, out name, out qtype, out qclass) || QuestionEnd(q) < 0) return Failure(q, 1);
+            byte[] query = (byte[])q.Clone();
+            Bin.W16(query, 0, 0);
+            try
             {
-                r = (byte[])cached.Clone();
+                byte[] r = await Lookup(name, name + "/" + qtype + "/" + qclass, query, false, client).ConfigureAwait(false);
+                if (DnsMsg.SameQuestion(q, r)) return DnsMsg.AnswerTo(q, r, tcp ? ushort.MaxValue : DnsMsg.UdpLimit(q, UdpAnswer));
             }
-            else
+            catch (Exception)
             {
-                byte[] query = (byte[])q.Clone();
-                query[0] = 0;
-                query[1] = 0;
-                try
-                {
-                    r = doh.Query(query, 3500);
-                }
-                catch (Exception)
-                {
-                    r = null;
-                }
-                if (r == null || r.Length < end || r.Length > 65535 || (r[2] & 0x80) == 0 || !DnsMsg.SameQuestion(query, r)) return Failure(q, 2);
-                answers.Put(key, (byte[])r.Clone(), DnsMsg.MinTtl(r));
             }
-            if (r.Length < end) return Failure(q, 2);
-            Buffer.BlockCopy(q, 12, r, 12, end - 12);
-            r[0] = q[0];
-            r[1] = q[1];
-            int limit = Bin.U16(q, 10) > 0 ? 1232 : 512;
-            if (!tcp && r.Length > limit)
-            {
-                byte[] t = Failure(q, r[3] & 15);
-                t[2] |= 0x02;
-                return t;
-            }
-            return r;
+            return Failure(q, 2);
+        }
+
+        internal byte[] Forward(byte[] q, bool tcp)
+        {
+            return ForwardAsync(q, tcp, null).GetAwaiter().GetResult();
         }
 
         void ProxyAcceptLoop(Binding b)
@@ -699,26 +709,34 @@ namespace EclipseConnection
             return host.TrimEnd('.');
         }
 
-        IPAddress Resolve(string host)
+        List<IPAddress> Resolve(string host)
         {
-            string key = "upstream/" + host;
-            byte[] hit = upstream.Get(key);
-            if (hit != null) return new IPAddress(hit);
-            byte[] r;
+            byte[] r = Lookup(host, host + "/1/1", DnsMsg.BuildQuery(host, 1), true, null).GetAwaiter().GetResult();
+            List<IPAddress> list = DnsMsg.Addresses(r, 1);
+            list.RemoveAll(delegate(IPAddress a) { return !LanAddress.Public(a); });
+            if (list.Count > MaxAddresses) list.RemoveRange(MaxAddresses, list.Count - MaxAddresses);
+            return list;
+        }
+
+        Socket Dial(IPAddress ip)
+        {
+            allow(ip);
+            Socket s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
             try
             {
-                r = doh.Query(DnsMsg.BuildQuery(host, 1), 4000);
+                s.NoDelay = true;
+                Track(s);
+                IAsyncResult ar = s.BeginConnect(ip, 443, null, null);
+                if (ar.AsyncWaitHandle.WaitOne(ConnectWait))
+                {
+                    s.EndConnect(ar);
+                    return s;
+                }
             }
             catch (Exception)
             {
-                return null;
             }
-            foreach (IPAddress a in DnsMsg.Addresses(r, 1))
-            {
-                if (!LanAddress.Public(a)) continue;
-                upstream.Put(key, a.GetAddressBytes(), DnsMsg.MinTtl(r));
-                return a;
-            }
+            Forget(s);
             return null;
         }
 
@@ -734,15 +752,12 @@ namespace EclipseConnection
                 byte[] hello = ReadHello(client);
                 string host = HelloHost(hello);
                 if (host == null || !targets.MatchDomain(host)) return;
-                IPAddress ip = Resolve(host);
-                if (ip == null) return;
-                allow(ip);
-                server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-                server.NoDelay = true;
-                Track(server);
-                IAsyncResult ar = server.BeginConnect(ip, 443, null, null);
-                if (!ar.AsyncWaitHandle.WaitOne(8000)) return;
-                server.EndConnect(ar);
+                foreach (IPAddress ip in Resolve(host))
+                {
+                    server = Dial(ip);
+                    if (server != null) break;
+                }
+                if (server == null) return;
                 server.SendTimeout = 10000;
                 int sent = 0;
                 while (sent < hello.Length) sent += server.Send(hello, sent, hello.Length - sent, SocketFlags.None);

@@ -27,6 +27,7 @@
 - **Light on resources.** Worker threads sleep until a packet arrives. Closing the panel frees its memory and leaves only the tray icon.
 - **Tuned to your provider.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet and others have their own recommended order. A one-click test finds the method that really works on your line and selects it.
 - **Heals itself.** If connections start failing, the app finds a working method on its own and remembers the best one for every network you use.
+- **Gentle with everything else.** If you add a browser, only the sites that need the full method get it. Other sites get a light touch measured on your own line, so their styles, images and videos keep loading.
 - **Shares with your home.** Phones, tablets and other devices on your home network can reach Discord through your PC, even when the PC itself is a desktop on an Ethernet cable.
 - **One-click setup.** `Kur.bat` downloads, verifies and installs a missing .NET Framework and the WinDivert driver.
 - **Fully open source.** MIT licensed, no third-party libraries.
@@ -39,18 +40,20 @@
 | 12 built-in methods + custom | Fake packet type, TTL, repeat count, split points, order, mirrored hello, wrapping and sequence overlap can be set by hand |
 | Automatic test | Measures every method with real TLS connections to Discord, marks the winner **BEST** and selects it |
 | Deep scan | If the built-in methods are not enough, tries more than 60 combinations on your line, compares the ones that work and saves the best as your custom method |
-| Fake reset guard | Recognizes and ignores disconnect (RST) packets forged by the network |
+| Fake reset guard | Recognizes disconnect (RST) packets forged by the network and holds them back while the real server answers |
 | Speed test | Download, upload, ping and jitter. Keeps the last 10 results and compares protection on and off in one click |
 | Live Discord latency | Ping, jitter and loss to Discord with a small graph on the Connection tab |
 | Self-healing protection | Watches whether target connections succeed. If they keep failing, it re-tests in the background and switches to a working method |
+| Gentle method for other sites | Sites outside your list that a listed browser opens get the lightest treatment that works on your line. If a site has trouble, only that site is handled differently |
 | Per-network profiles | Remembers the best method for each Wi-Fi or network and switches automatically when you move between them |
 | Home network sharing | Phones, tablets and consoles on the same network reach your target apps through this PC by using it as their DNS server |
 | Connection report | Diagnoses DNS, the type of block (DNS, SNI or IP), server distance and every method, then explains the result in plain words |
 | Languages | English, Turkish and Spanish. Picked from the Windows language automatically, changeable in Settings |
 | Update check | Manual by default. Optional daily check that tells you when a new version is out |
 | Program list | Discord (Stable, PTB, Canary and its updater) comes built in. Roblox is one click away. Add any `.exe` together with its domains |
-| Secure DNS (DoH) | Target domains are resolved over Cloudflare, Google, AdGuard or OpenDNS, so the provider's wrong DNS answers stop mattering |
-| QUIC blocking | QUIC attempts by target programs are dropped, so they fall back to stable TCP |
+| Secure DNS (DoH) | Target domains are resolved over Cloudflare, Google, AdGuard or OpenDNS, so the provider's wrong DNS answers stop mattering. If one provider doesn't answer, another takes over within about half a second |
+| Nearby media servers | When all DNS queries are encrypted or shared with your home, names outside your list are asked from the provider that finds the closest image and video servers |
+| QUIC blocking | QUIC is refused at once for target domains and for Discord, so they fall back to stable TCP without waiting. Other sites opened by a listed browser keep using QUIC |
 | Voice connection guard | Sends decoy UDP packets before Discord voice's IP discovery packet |
 | Start with Windows | Uses Task Scheduler, starts in the tray at sign-in without a UAC prompt |
 | Windows service | Installs as a service in one click. Protection starts before sign-in and keeps running when the panel is closed |
@@ -66,9 +69,9 @@ The Discord block in Turkey is applied in two places:
 Eclipse Connection uses the [WinDivert](https://reqrypt.org/windivert.html) driver to capture only these packets:
 
 - **TLS ClientHello:** Before the target program's first packet, a decoy handshake (SNI `www.google.com`) is sent. The decoy reaches the DPI box but not the server: thanks to a low TTL, a bad checksum, an invalid sequence number, an MD5 signature or a missing ACK flag it is dropped on the way or ignored by the server. In some methods the decoy is a copy of the real request with a different name, so the DPI box cannot tell it apart by size or content. The real packet is also split into pieces and sent in reverse order when needed. The DPI box sees the decoy name while the server reassembles the real request.
-- **DNS:** Queries for target domains are resolved over DNS-over-HTTPS and the answer is handed straight back to the program. Results are cached until they expire. If no DoH server can be reached, the query goes to resolvers on alternate ports that providers don't interfere with: Quad9 `9.9.9.9:9953`, then Yandex `77.88.8.8:1253` (the approach used by GoodbyeDPI-Turkey).
+- **DNS:** Queries for target domains are resolved over DNS-over-HTTPS and the answer is handed straight back to the program. Results are cached until they expire. If the provider you chose doesn't answer quickly, the others are asked as well. If no DoH server can be reached, the query goes to resolvers on alternate ports that providers don't interfere with: Quad9 `9.9.9.9:9953`, then Yandex `77.88.8.8:1253` (the approach used by GoodbyeDPI-Turkey). If those fail too, an answer that expired less than an hour ago is used. Names of devices in your home (such as `.local` and `.lan`) always stay with your router, even when all DNS queries are encrypted.
 - **HTTP:** The `Host` line in unencrypted (port 80) requests of target programs is hidden with the same methods.
-- **QUIC:** QUIC initial packets of target programs are dropped.
+- **QUIC:** The server name inside the first QUIC packet is read. For target domains and for Discord the attempt is refused with an ICMP message, so the program switches to TCP at once. QUIC to other sites passes unchanged, unless that site turned out to need the full method.
 - **Fake RST:** Disconnect packets arriving from ports 443 and 80 are checked (see below).
 
 Everything after the connection is set up (messages, video, voice, files) flows untouched. That's why ping and speed don't change.
@@ -77,7 +80,23 @@ For the **Eclipse Adaptive** and **Auto TTL** methods, the decoy's TTL is calcul
 
 ### Self-healing
 
-While protection is on, the engine passively watches the replies to the handshakes it reshaped: a TLS ServerHello means the method works; a reset or six seconds of silence means it failed. After three failures in a row (with a grace period after start-up or a network change), the app runs the method test in the background, keeps the current method if it still works or switches to the best working one, and shows a notification. It retries at most every 10 minutes (30 minutes after a failed attempt). Turn it off in **Settings → Protection** if you prefer to only be notified.
+While protection is on, the engine passively watches the replies to the handshakes it reshaped: a TLS ServerHello means the method works; a reset or six seconds of silence means it failed. After three failures in a row on target domains, the app first checks quietly whether the current method still reaches Discord. If it does, nothing is interrupted. If it does not, all methods are tested in the background while protection stays on, and the app switches to the best working one and shows a notification. It retries at most every 10 minutes (30 minutes after a failed attempt). Turn it off in **Settings → Protection** if you prefer to only be notified. Problems with sites outside your list never trigger a test.
+
+### Gentle method for other sites
+
+The full method is made for blocked sites. Some ordinary servers don't accept its decoys or very small first pieces, and then a page opens without its styles, images or videos. That is why sites outside your list that a listed browser opens are treated differently:
+
+1. The app measures how far away the filter is on your line, using Discord's servers. This takes a few seconds after protection starts and is repeated about every six hours.
+2. Other sites get a single decoy that only just reaches the filter and dies long before the server. The real request is sent whole and unchanged.
+3. If a site still doesn't answer, only that site moves on to the full method, or to no treatment at all, and this is remembered for six hours.
+
+With **Settings → Network → Gentle method for other sites** off, every site gets the selected method, as in earlier versions.
+
+> The gentle method arrived in 1.3.0. It was developed with measurements from a home line in Turkey, checked with automatic tests and a simulated network of 380 sites, and then used on that same line, where Discord connected and pages in a listed browser loaded completely. Other providers have not been tried yet. If a site gives you trouble, please open an issue with a connection report.
+
+### Nearby media servers
+
+Large sites keep their images and videos on many servers around the world, and the DNS provider you ask decides which one you get. When **Encrypt all DNS queries** or **Home network sharing** is on, the app compares the four DoH providers about every six hours by measuring how quickly ten well-known media servers answer. If another provider finds clearly closer servers, names outside your list are asked from it. Target domains always use the provider you chose. Turn it off in **Settings → Network**.
 
 ### Deep scan
 
@@ -85,7 +104,7 @@ While protection is on, the engine passively watches the replies to the handshak
 
 ### Fake reset guard
 
-Some DPI boxes cut a connection with a forged RST packet that pretends to come from the server. That packet travels a different path, so its TTL is different too. The app compares the TTL of the server's SYN-ACK with the TTL of the RST and drops the packet if they differ by more than three. This applies only to target connections the app has just handled; every other RST is passed on immediately and unchanged. Some DPI boxes copy the server's TTL into the forged packet (the one on the development line does), and there the guard has no effect; the bypass methods do the work. It can be turned off in **Settings → Protection**.
+Some DPI boxes cut a connection with a forged RST packet that pretends to come from the server. That packet travels a different path, so its TTL is different too. The app compares the TTL of the server's SYN-ACK with the TTL of the RST and holds the packet back if they differ by more than three. If the real server answers, the forged packet is thrown away. If nothing arrives within 1.5 seconds, it is handed back, so the program can try again at once instead of waiting. This applies only to target connections the app has just handled; every other RST is passed on immediately and unchanged. Some DPI boxes copy the server's TTL into the forged packet (the one on the development line does), and there the guard has no effect; the bypass methods do the work. It can be turned off in **Settings → Protection**.
 
 ### Speed test
 
@@ -126,7 +145,8 @@ Notes: the PC must stay on with protection enabled. Only connections to the apps
 
 - each DoH provider, the alternate ports, plain DNS and your system DNS (and whether the system DNS returns a block page);
 - a direct TLS connection to Discord compared with a control name on the same server, which tells an SNI block from a silent drop or an IP block;
-- server distance (TTL) and the automatic fake TTL;
+- server distance (TTL), the automatic fake TTL and the gentle method for other sites;
+- which DNS provider finds the nearest media servers;
 - every method, one by one.
 
 It ends with a plain-language summary. The report contains no personal data (no local IP, computer name or user name), so it is safe to paste when asking for help.
@@ -174,7 +194,7 @@ When you pick your provider, methods are tried in the order below and the first 
 
 ### From the release package (recommended)
 
-1. Download `EclipseConnection-1.2.1.zip` from the [Releases](../../releases) page and extract it.
+1. Download `EclipseConnection-1.3.0.zip` from the [Releases](../../releases) page and extract it.
 2. Double-click `Kur.bat` and approve the administrator prompt.
 3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
 
@@ -204,7 +224,7 @@ Setup messages follow the Windows language (English, Turkish or Spanish).
 | **Methods** | All methods, test results, **BEST** and **RECOMMENDED** badges, deep scan, custom method editor |
 | **Programs** | Tunneled programs. Each can be switched on or off in one click; new ones can be added |
 | **Speed** | Internet speed test, comparison with protection on and off, recent results |
-| **Settings** | Language, startup, service, self-healing, fake reset guard, network profiles, DNS, QUIC, voice guard, home network sharing, updates, connection report, logs |
+| **Settings** | Language, startup, service, self-healing, fake reset guard, network profiles, DNS, nearby media servers, QUIC, voice guard, gentle method, home network sharing, updates, connection report, logs |
 
 Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+5` switch tabs.
 
@@ -261,16 +281,18 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 
 - Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates the release package `dist\EclipseConnection-1.2.1.zip` and prints its SHA-256.
+- `-Package` creates the release package `dist\EclipseConnection-1.3.0.zip` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.2.1`) uploads the package to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.3.0`) uploads the package to GitHub Releases automatically.
 
 ### Project structure
 
 ```
 assets/            Icon and logo
 scripts/           Build and setup scripts (lang.ps1 holds setup texts)
-src/Engine.cs      Packet engine: splitting, decoys, DNS, QUIC, fake RST guard, health watch
+src/Engine.cs      Packet engine: splitting, decoys, DNS, QUIC, fake RST guard
+src/Flows.cs       Open handshakes, retries and health watch
+src/Sites.cs       Remembers which treatment each site needs
 src/Host.cs        Runs the engine with self-healing, network profiles and sharing
 src/Strategy.cs    Methods and provider recommendations
 src/Prober.cs      Automatic test and deep scan
@@ -283,6 +305,8 @@ src/Updater.cs     Update check
 src/Lang.cs        English, Turkish and Spanish texts
 src/Doh.cs         DNS-over-HTTPS client
 src/Dns.cs         DNS messages and cache
+src/Near.cs        Finds the DNS provider with the nearest media servers
+src/Quic.cs        Reads the server name in QUIC initial packets
 src/Owners.cs      Finds which program owns a connection
 src/Tls.cs         TLS ClientHello and HTTP parsing, decoy requests
 src/Packet.cs      IPv4/IPv6, TCP and UDP headers
@@ -318,8 +342,8 @@ Yes. The PC never broadcasts Wi-Fi itself; the modem does. Plug the PC into the 
 **No method works.**
 Try **Methods → Deep scan** first. If that fails, change the **Secure DNS** provider and run the test again, then create a **connection report**: its summary shows whether the block is at the DNS, SNI or IP level. An IP-level block can't be solved by local packet shaping; it needs a VPN.
 
-**Some sites got slower.**
-By default only programs on the list are affected. If **Apply in browsers too** is on and a browser feels slow, try a method without TTL decoys (Light Split, Reverse Order, Sequence Overlap).
+**A site opens without its styles, images or videos, or feels slow.**
+By default only programs on the list are affected. If you added a browser or turned on **Apply in browsers too**, update to 1.3.0 or newer: earlier versions used the full method on every site such a browser opened and blocked QUIC for all of them, and some servers don't accept that. Then check that **Settings → Network → Gentle method for other sites** is on. If you use **Encrypt all DNS queries**, keep **Nearby media servers** on too. If one site still has trouble, reload it once or twice: the app changes its treatment for that site by itself.
 
 **I get a driver could not be loaded error.**
 The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
@@ -329,11 +353,12 @@ In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 
 ## Security and privacy
 
-- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord during the automatic test, deep scan, self-healing and the connection report, the ping to `gateway.discord.gg` while the **Connection** tab is open, — only when you start it — the speed test with `speed.cloudflare.com`, and — only if you allow it — a single request to `api.github.com` to check for updates. During a speed test Cloudflare sees your IP address like any website you visit; results are stored only on your PC.
+- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord while measuring the gentle method (after start and about every six hours) and during the automatic test, deep scan, self-healing and the connection report, — only with **Nearby media servers** and either **Encrypt all DNS queries** or **Home network sharing** on, and during the connection report — a comparison of the four DoH providers with ten well-known media servers about every six hours, the ping to `gateway.discord.gg` while the **Connection** tab is open, — only when you start it — the speed test with `speed.cloudflare.com`, and — only if you allow it — a single request to `api.github.com` to check for updates. During a speed test Cloudflare sees your IP address like any website you visit; results are stored only on your PC.
+- With **Nearby media servers** in use, names outside your list may be asked from another of the four DoH providers than the one you chose. Turn the option off to use only your choice.
 - Home network sharing is off by default. When on, it listens only on private addresses, answers only devices on the same local subnet, proxies only the domains on your list, and the Windows firewall rule is limited to the app, the local subnet and private networks.
 - The app is installed under `Program Files` and its settings live in a folder only administrators can write to, so an unprivileged user can't tamper with files that run as administrator.
 - Every file downloaded during setup is verified: fixed SHA-256 hashes for WinDivert, the Microsoft Authenticode signature for the .NET Framework.
-- Of the outgoing packets, the engine captures only the ones listed above. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health. The one exception is the fake reset guard: RST packets arriving from ports 443 and 80 are checked, forged ones are dropped and the others are passed on unchanged. Incoming packets that carry data are never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
+- Of the outgoing packets, the engine captures only the ones listed above. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health. The one exception is the fake reset guard: RST packets arriving from ports 443 and 80 are checked, forged ones are held back for up to 1.5 seconds or dropped, and the others are passed on unchanged. Incoming packets that carry data are never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
 - The connection report contains no local IP address, computer name or user name. Logs and saved network names stay on your PC.
 
 ## License

@@ -5,7 +5,7 @@ $root = Split-Path -Parent $here
 . (Join-Path $here 'windivert.ps1')
 
 $AppName = 'Eclipse Connection'
-$Version = '1.2.1'
+$Version = '1.3.0'
 $ServiceName = 'EclipseConnection'
 $UninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\EclipseConnection'
 $MinimumNetRelease = 461808

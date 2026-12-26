@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace EclipseConnection
 {
@@ -36,25 +37,46 @@ namespace EclipseConnection
     {
         const int BufferSize = 65575;
         const int MaxSegment = 1200;
-        const int FlowTimeout = 6;
-        const string HealthFilter = "inbound and !loopback and tcp and ((tcp.Syn and tcp.Ack) or tcp.Rst or (tcp.PayloadLength > 5 and tcp.Payload[0] == 22 and tcp.Payload[5] == 2))";
+        const int AssumedHop = 3;
+        const int AddressLimit = 4096;
+        const int AnswerLimit = 1400;
+        const int ListedWait = 3000;
+        const int OtherWait = 2000;
+        const string HealthFilter = "!loopback and tcp and ((inbound and ((tcp.Syn and tcp.Ack) or tcp.Rst or (tcp.PayloadLength > 6 and tcp.Payload[5] == 2 and (tcp.Payload[0] == 22 or tcp.Payload[0] == 21)))) or (outbound and tcp.PayloadLength == 7 and tcp.Payload[0] == 21 and tcp.Payload[5] == 2))";
         const string HopFilter = "inbound and !loopback and tcp.Syn and tcp.Ack";
         internal const string GuardFilter = "inbound and !loopback and !impostor and tcp.Rst and (tcp.SrcPort == 443 or tcp.SrcPort == 80)";
         const short GuardPriority = -500;
         const int ForgedTtlGap = 3;
-
-        sealed class Flow
-        {
-            public long Stamp;
-            public bool Health;
-        }
+        const int ResetHold = 1500;
 
         sealed class PendingDns
         {
             public byte[] Packet;
             public Pkt Info;
             public DivertAddress Addr;
-            public int Id;
+        }
+
+        sealed class Mode
+        {
+            public readonly string Kind;
+            public readonly int Hop;
+            public readonly Strategy Full;
+            public readonly bool Wide;
+
+            public Mode(string kind, Strategy strategy)
+            {
+                Kind = Soft.Clean(kind);
+                Hop = Soft.Hop(Kind);
+                Full = strategy.Under(Hop);
+                Wide = Hop > 0 && (strategy.UsesAutoTtl || Full != strategy);
+            }
+        }
+
+        sealed class Probe
+        {
+            public Strategy Strategy;
+            public int Hop;
+            public volatile bool Disturbed;
         }
 
         readonly Strategy strategy;
@@ -64,15 +86,16 @@ namespace EclipseConnection
         readonly bool blockQuic;
         readonly bool voiceGuard;
         readonly bool everywhere;
+        readonly bool gentle;
         readonly bool testMode;
-        readonly bool watchHealth;
         readonly bool shareSelf;
         readonly bool guardResets;
         readonly HashSet<string> selfTargets = new HashSet<string>(StringComparer.Ordinal);
-        readonly Dictionary<string, Flow> flows = new Dictionary<string, Flow>(StringComparer.Ordinal);
-        int failStreak;
-        long succeeded;
-        long failed;
+        readonly HashSet<string> marked = new HashSet<string>(StringComparer.Ordinal);
+        readonly Dictionary<int, Probe> probes = new Dictionary<int, Probe>();
+        readonly SiteMemory sites = new SiteMemory();
+        readonly FlowTable flows;
+        readonly QuicNames quic = new QuicNames();
         readonly DohClient doh;
         readonly DnsCache cache = new DnsCache();
         readonly Owners owners = new Owners();
@@ -91,7 +114,8 @@ namespace EclipseConnection
         IntPtr guard = IntPtr.Zero;
         volatile bool running;
         volatile bool stopping;
-        volatile Strategy test;
+        volatile Mode mode;
+        volatile HashSet<string> localSuffixes;
         long lastWarn;
 
         public readonly EngineStats Stats = new EngineStats();
@@ -100,22 +124,20 @@ namespace EclipseConnection
         {
             this.testMode = testMode;
             guardResets = cfg.ResetGuard;
+            gentle = cfg.Gentle;
             strategy = Strategy.Find(cfg.Strategy, cfg);
-            if (testMode)
+            targets = new Targets(testMode ? null : cfg.Targets);
+            flows = new FlowTable(sites);
+            if (!testMode)
             {
-                targets = new Targets(null);
-            }
-            else
-            {
-                targets = new Targets(cfg.Targets);
                 dnsEnabled = cfg.DnsEnabled;
                 dnsAll = cfg.DnsAll;
                 blockQuic = cfg.BlockQuic;
                 voiceGuard = cfg.VoiceGuard;
                 everywhere = cfg.Everywhere;
-                watchHealth = true;
                 shareSelf = cfg.LanShare;
             }
+            SetSoft(cfg.Soft);
             doh = new DohClient(cfg.Dns);
             fakeHello = Tls.BuildFakeClientHello("www.google.com");
             fakeRequest = Http.BuildFakeRequest("www.google.com");
@@ -137,99 +159,122 @@ namespace EclipseConnection
             get { return targets.ProcessCount; }
         }
 
-        public void SetTest(Strategy s)
+        public string SoftKind
         {
-            test = s;
+            get { return mode.Kind; }
+        }
+
+        public void SetSoft(string kind)
+        {
+            Mode m = new Mode(gentle ? kind : Soft.Full, strategy);
+            mode = m;
+            sites.Reset(Soft.Passes(m.Kind), m.Wide);
+        }
+
+        public void SetNear(string provider)
+        {
+            doh.SetNear(provider);
+        }
+
+        public void NetworkChanged()
+        {
+            doh.Reset();
+            cache.Clear();
+            sites.Clear();
+            if (dnsAll) localSuffixes = LocalNames.Suffixes();
+            if (dnsEnabled) doh.Warm();
+        }
+
+        public void Assign(int port, Strategy s, int hop)
+        {
+            Probe probe = new Probe();
+            probe.Strategy = s.Under(hop);
+            probe.Hop = hop;
+            lock (probes) probes[port] = probe;
+        }
+
+        public void Release(int port)
+        {
+            lock (probes) probes.Remove(port);
+        }
+
+        Probe FindProbe(int port)
+        {
+            lock (probes)
+            {
+                Probe probe;
+                return probes.TryGetValue(port, out probe) ? probe : null;
+            }
+        }
+
+        public bool Disturbed(int port)
+        {
+            Probe probe = FindProbe(port);
+            return probe != null && probe.Disturbed;
         }
 
         public int FailStreak
         {
-            get
-            {
-                lock (flows)
-                {
-                    Sweep(Stopwatch.GetTimestamp(), false);
-                    return failStreak;
-                }
-            }
+            get { return flows.FailStreak; }
         }
 
         public void ResetHealth()
         {
-            lock (flows)
-            {
-                flows.Clear();
-                failStreak = 0;
-            }
+            flows.ResetHealth();
         }
 
         public long Succeeded
         {
-            get { return Interlocked.Read(ref succeeded); }
+            get { return flows.Succeeded; }
         }
 
         public long Failed
         {
-            get { return Interlocked.Read(ref failed); }
+            get { return flows.Failed; }
+        }
+
+        static void Remember(HashSet<string> set, string address)
+        {
+            lock (set)
+            {
+                if (set.Count >= AddressLimit) set.Clear();
+                set.Add(address);
+            }
+        }
+
+        static bool Known(HashSet<string> set, string address)
+        {
+            lock (set) return set.Contains(address);
+        }
+
+        static string HexOf(IPAddress ip)
+        {
+            byte[] a = ip.GetAddressBytes();
+            return Bin.Hex(a, 0, a.Length);
+        }
+
+        public void Mark(IPAddress ip)
+        {
+            if (ip != null) Remember(marked, HexOf(ip));
         }
 
         public void AllowSelf(IPAddress ip)
         {
             if (ip == null) return;
-            byte[] a = ip.GetAddressBytes();
-            string key = Bin.Hex(a, 0, a.Length);
-            lock (selfTargets)
-            {
-                if (selfTargets.Count > 4096) selfTargets.Clear();
-                selfTargets.Add(key);
-            }
-        }
-
-        bool SelfAllowed(byte[] b, Pkt p)
-        {
-            string key = Bin.Hex(b, p.DstAddr, p.AddrLen);
-            lock (selfTargets)
-            {
-                return selfTargets.Contains(key);
-            }
+            Remember(selfTargets, HexOf(ip));
+            Mark(ip);
         }
 
         public int HopTtl(IPAddress ip)
         {
-            if (ip == null) return -1;
-            byte[] a = ip.GetAddressBytes();
-            return LookupHop(Bin.Hex(a, 0, a.Length));
+            return ip == null ? -1 : LookupHop(HexOf(ip));
         }
 
-        void Track(byte[] b, Pkt p, bool health)
+        static string FlowKey(byte[] b, Pkt p, bool outbound)
         {
-            if (!watchHealth && !guardResets) return;
-            string key = Bin.Hex(b, p.DstAddr, p.AddrLen) + ":" + p.DstPort(b) + ":" + p.SrcPort(b);
-            long now = Stopwatch.GetTimestamp();
-            lock (flows)
-            {
-                if (flows.Count >= 512) Sweep(now, true);
-                Flow f;
-                if (flows.TryGetValue(key, out f))
-                {
-                    if (now - f.Stamp < Stopwatch.Frequency * FlowTimeout) return;
-                    Sweep(now, false);
-                }
-                f = new Flow();
-                f.Stamp = now;
-                f.Health = health && watchHealth;
-                flows[key] = f;
-            }
-        }
-
-        bool Tracked(string key)
-        {
-            long limit = Stopwatch.GetTimestamp() - Stopwatch.Frequency * FlowTimeout;
-            lock (flows)
-            {
-                Flow f;
-                return flows.TryGetValue(key, out f) && f.Stamp > limit;
-            }
+            return outbound
+                ? Bin.Hex(b, p.DstAddr, p.AddrLen) + ":" + p.DstPort(b) + ":" + p.SrcPort(b)
+                : Bin.Hex(b, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(b) + ":" + p.DstPort(b);
         }
 
         internal static bool ForgedReset(int ttl, int known)
@@ -242,54 +287,32 @@ namespace EclipseConnection
             return guard != IntPtr.Zero && ForgedReset(b[p.TtlOffset], LookupHop(Bin.Hex(b, p.SrcAddr, p.AddrLen)));
         }
 
-        void Sweep(long now, bool force)
+        static int FatalAlert(byte[] b, Pkt p)
         {
-            if (flows.Count == 0) return;
-            long limit = now - Stopwatch.Frequency * FlowTimeout;
-            List<string> dead = null;
-            foreach (KeyValuePair<string, Flow> kv in flows)
-            {
-                if (kv.Value.Stamp > limit) continue;
-                if (dead == null) dead = new List<string>();
-                dead.Add(kv.Key);
-            }
-            if (dead != null)
-            {
-                foreach (string k in dead)
-                {
-                    bool health = flows[k].Health;
-                    flows.Remove(k);
-                    if (!health) continue;
-                    failStreak++;
-                    Interlocked.Increment(ref failed);
-                }
-            }
-            if (force && flows.Count >= 512) flows.Clear();
+            if (p.DataLen < 7 || b[p.Data] != 21 || Bin.U16(b, p.Data + 3) != 2 || b[p.Data + 5] != 2) return -1;
+            return b[p.Data + 6];
+        }
+
+        internal static bool Mangled(byte[] b, Pkt p)
+        {
+            int code = FatalAlert(b, p);
+            return code == 10 || code == 20 || code == 47 || code == 50 || code == 51;
         }
 
         void Outcome(byte[] b, Pkt p, int flags)
         {
-            bool reset = (flags & 0x04) != 0;
-            bool hello = !reset && p.DataLen > 5 && b[p.Data] == 22 && b[p.Data + 5] == 2;
-            if (!reset && !hello) return;
-            if (reset && Forged(b, p)) return;
-            string key = Bin.Hex(b, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(b) + ":" + p.DstPort(b);
-            lock (flows)
+            string key = FlowKey(b, p, false);
+            if ((flags & 0x04) != 0)
             {
-                Flow f;
-                if (!flows.TryGetValue(key, out f)) return;
-                flows.Remove(key);
-                if (!f.Health) return;
-                if (hello)
-                {
-                    failStreak = 0;
-                    Interlocked.Increment(ref succeeded);
-                }
-                else
-                {
-                    failStreak++;
-                    Interlocked.Increment(ref failed);
-                }
+                if (!Forged(b, p)) flows.Refuse(key, false);
+            }
+            else if (FatalAlert(b, p) >= 0)
+            {
+                flows.Refuse(key, true);
+            }
+            else if (p.DataLen > 6 && b[p.Data] == 22 && b[p.Data + 5] == 2)
+            {
+                flows.Answer(key);
             }
         }
 
@@ -300,20 +323,18 @@ namespace EclipseConnection
                 if (running) return;
                 LoadDriver();
                 stopping = false;
+                if (dnsAll) localSuffixes = LocalNames.Suffixes();
                 main = Open(BuildFilter(), 0, 0);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueLength, 8192);
                 Divert.WinDivertSetParam(main, Divert.ParamQueueTime, 2000);
-                if (testMode || strategy.UsesAutoTtl || watchHealth || guardResets)
+                try
                 {
-                    try
-                    {
-                        sniff = Open(watchHealth ? HealthFilter : HopFilter, 0, Divert.FlagSniff | Divert.FlagRecvOnly);
-                    }
-                    catch (EngineException ex)
-                    {
-                        sniff = IntPtr.Zero;
-                        Log.Write(Lang.F("log.sniff", ex.Message));
-                    }
+                    sniff = Open(testMode ? HopFilter : HealthFilter, 0, Divert.FlagSniff | Divert.FlagRecvOnly);
+                }
+                catch (EngineException ex)
+                {
+                    sniff = IntPtr.Zero;
+                    Log.Write(Lang.F("log.sniff", ex.Message));
                 }
                 if (guardResets && sniff != IntPtr.Zero)
                 {
@@ -332,6 +353,7 @@ namespace EclipseConnection
                 Spawn(Pump, "eclipse-pump-2");
                 if (sniff != IntPtr.Zero) Spawn(SniffLoop, "eclipse-ttl");
                 if (guard != IntPtr.Zero) Spawn(GuardLoop, "eclipse-guard");
+                if (dnsEnabled) doh.Warm();
             }
         }
 
@@ -514,18 +536,22 @@ namespace EclipseConnection
                 }
                 Pkt p;
                 if (!Pkt.Parse(buf, (int)len, out p) || p.Proto != 6) continue;
+                if (addr.Outbound)
+                {
+                    if (Mangled(buf, p)) flows.Refuse(FlowKey(buf, p, true), true);
+                    continue;
+                }
                 int flags = buf[p.L4 + 13];
                 if ((flags & 0x12) == 0x12)
                 {
                     string key = Bin.Hex(buf, p.SrcAddr, p.AddrLen);
-                    int ttl = buf[p.TtlOffset];
                     lock (hops)
                     {
-                        if (hops.Count > 4096) hops.Clear();
-                        hops[key] = ttl;
+                        if (hops.Count > AddressLimit) hops.Clear();
+                        hops[key] = buf[p.TtlOffset];
                     }
                 }
-                if (watchHealth) Outcome(buf, p, flags);
+                if (!testMode) Outcome(buf, p, flags);
             }
         }
 
@@ -543,16 +569,35 @@ namespace EclipseConnection
                     Thread.Sleep(5);
                     continue;
                 }
-                Pkt p;
-                if (Pkt.Parse(buf, (int)len, out p) && p.Proto == 6 && (buf[p.L4 + 13] & 0x04) != 0 && Forged(buf, p)
-                    && Tracked(Bin.Hex(buf, p.SrcAddr, p.AddrLen) + ":" + p.SrcPort(buf) + ":" + p.DstPort(buf)))
-                {
-                    Interlocked.Increment(ref Stats.Resets);
-                    continue;
-                }
+                if (Held(buf, (int)len, addr)) continue;
                 uint sent;
                 Divert.WinDivertSend(guard, buf, len, out sent, ref addr);
             }
+        }
+
+        bool Held(byte[] b, int n, DivertAddress a)
+        {
+            Pkt p;
+            if (!Pkt.Parse(b, n, out p) || p.Proto != 6 || (b[p.L4 + 13] & 0x04) == 0 || !Forged(b, p)) return false;
+            string key = FlowKey(b, p, false);
+            if (!flows.Waiting(key)) return false;
+            Interlocked.Increment(ref Stats.Resets);
+            Probe probe = FindProbe(p.DstPort(b));
+            if (probe != null) probe.Disturbed = true;
+            if (!flows.Suspect(key)) return true;
+            byte[] copy = new byte[n];
+            Buffer.BlockCopy(b, 0, copy, 0, n);
+            Task work = HandBack(key, copy, a);
+            return true;
+        }
+
+        async Task HandBack(string key, byte[] packet, DivertAddress a)
+        {
+            await Task.Delay(ResetHold).ConfigureAwait(false);
+            if (!running || stopping || !flows.Refuse(key, false)) return;
+            uint sent;
+            IntPtr h = guard;
+            if (h != IntPtr.Zero) Divert.WinDivertSend(h, packet, (uint)packet.Length, out sent, ref a);
         }
 
         void Handle(byte[] b, int n, DivertAddress a)
@@ -589,8 +634,6 @@ namespace EclipseConnection
 
         bool IsTarget(int pid)
         {
-            Strategy t = test;
-            if (t != null) return pid == selfPid;
             return pid > 0 && targets.Match(names.Path(pid));
         }
 
@@ -603,41 +646,69 @@ namespace EclipseConnection
                 return;
             }
             Interlocked.Increment(ref Stats.Seen);
-            Strategy t = test;
-            Strategy s = null;
-            int pid = owners.Tcp(b, p);
-            if (t != null)
-            {
-                if (pid == selfPid) s = t;
-            }
-            else if (pid > 0 && targets.Match(names.Path(pid)))
-            {
-                s = strategy;
-            }
-            else if (shareSelf && pid == selfPid && SelfAllowed(b, p))
-            {
-                s = strategy;
-            }
             int hostOffset;
             int hostLength;
-            bool hasSni = tls ? Tls.FindSni(b, p.Data, p.DataLen, out hostOffset, out hostLength) : Http.FindHost(b, p.Data, p.DataLen, out hostOffset, out hostLength);
-            if (s == null && t == null && everywhere && hasSni && targets.MatchDomain(Tls.ReadHost(b, p.Data + hostOffset, hostLength)))
+            bool named = tls ? Tls.FindSni(b, p.Data, p.DataLen, out hostOffset, out hostLength) : Http.FindHost(b, p.Data, p.DataLen, out hostOffset, out hostLength);
+            int pid = owners.Tcp(b, p);
+            Probe probe = pid == selfPid ? FindProbe(p.SrcPort(b)) : null;
+            Strategy s;
+            int hop;
+            if (probe != null)
             {
-                s = strategy;
+                s = probe.Strategy;
+                hop = probe.Hop;
+                if (s != Strategy.Raw) flows.Watch(FlowKey(b, p, true));
             }
-            if (s == null)
+            else
+            {
+                s = Choose(b, p, pid, tls, named ? Tls.ReadHost(b, p.Data + hostOffset, hostLength) : null, out hop);
+            }
+            if (s == Strategy.Raw)
             {
                 Send(b, p.Total, ref a);
                 return;
             }
-            Track(b, p, tls);
-            Shape(b, p, a, s, hasSni ? hostOffset : -1, hostLength, tls ? fakeHello : fakeRequest);
+            Shape(b, p, a, s, hop, named ? hostOffset : -1, hostLength, tls ? fakeHello : fakeRequest);
             Interlocked.Increment(ref Stats.Shaped);
         }
 
-        void Shape(byte[] b, Pkt p, DivertAddress a, Strategy s, int hostOffset, int hostLength, byte[] decoy)
+        Strategy Choose(byte[] b, Pkt p, int pid, bool tls, string host, out int hop)
         {
-            int auto = s.UsesAutoTtl ? AutoTtl(b, p) : 0;
+            Mode m = mode;
+            hop = m.Hop;
+            string address = Bin.Hex(b, p.DstAddr, p.AddrLen);
+            bool wanted = host != null ? targets.MatchDomain(host) : Known(marked, address);
+            if (wanted && host != null) Remember(marked, address);
+            bool member = IsTarget(pid) || (shareSelf && pid == selfPid && Known(selfTargets, address));
+            if (!member && !(everywhere && wanted)) return Strategy.Raw;
+            string key = FlowKey(b, p, true);
+            SiteLevel level = wanted ? SiteLevel.Full : SiteLevel.Soft;
+            if (tls) level = flows.Open(key, Bin.U32(b, p.L4 + 4), host ?? address, wanted);
+            else flows.Watch(key);
+            if (level == SiteLevel.Raw) return Strategy.Raw;
+            if (level == SiteLevel.Soft) return Lighter(b, p, m);
+            if (level == SiteLevel.Full) return m.Full;
+            hop = 0;
+            return strategy;
+        }
+
+        Strategy Lighter(byte[] b, Pkt p, Mode m)
+        {
+            if (!Soft.Passes(m.Kind)) return m.Full;
+            if (m.Kind == Soft.Split) return Strategy.Cut;
+            if (m.Kind == Soft.Reverse) return Strategy.Swap;
+            return Strategy.Low(SoftTtl(Observed(b, p), m.Hop > 0 ? m.Hop : AssumedHop));
+        }
+
+        void Shape(byte[] b, Pkt p, DivertAddress a, Strategy s, int hop, int hostOffset, int hostLength, byte[] decoy)
+        {
+            int auto = 0;
+            if (s.UsesAutoTtl)
+            {
+                int observed = Observed(b, p);
+                if (hop > 0) auto = SoftTtl(observed, hop);
+                else auto = observed < 0 ? -1 : FakeTtlFor(observed);
+            }
             List<Outgoing> plan = Plan(b, p, s, hostOffset, hostLength, auto, decoy, noise);
             bool original = true;
             foreach (Outgoing o in plan)
@@ -793,7 +864,7 @@ namespace EclipseConnection
             }
         }
 
-        int AutoTtl(byte[] b, Pkt p)
+        int Observed(byte[] b, Pkt p)
         {
             string key = Bin.Hex(b, p.DstAddr, p.AddrLen);
             int observed = LookupHop(key);
@@ -807,14 +878,17 @@ namespace EclipseConnection
                     observed = LookupHop(key);
                 }
             }
-            if (observed < 0) return -1;
-            return FakeTtlFor(observed);
+            return observed;
+        }
+
+        static int Distance(int observed)
+        {
+            return (observed <= 64 ? 64 : observed <= 128 ? 128 : 255) - observed;
         }
 
         public static int FakeTtlFor(int observed)
         {
-            int initial = observed <= 64 ? 64 : observed <= 128 ? 128 : 255;
-            int distance = initial - observed;
+            int distance = Distance(observed);
             if (distance < 3) return 0;
             int ttl = distance - 4;
             if (ttl < 4 && distance <= 9) ttl = distance - 1 - (3 * distance) / 10;
@@ -823,11 +897,41 @@ namespace EclipseConnection
             return ttl;
         }
 
+        internal static int SoftTtl(int observed, int hop)
+        {
+            if (observed < 0) return hop;
+            int distance = Distance(observed);
+            if (distance < hop) return 0;
+            return hop + 1 <= distance - 3 ? hop + 1 : hop;
+        }
+
+        static bool Hard(SiteLevel level)
+        {
+            return level == SiteLevel.Full || level == SiteLevel.Wide;
+        }
+
+        bool Refused(byte[] b, Pkt p, string path, bool member)
+        {
+            if (member && targets.Closed(path)) return true;
+            string address = Bin.Hex(b, p.DstAddr, p.AddrLen);
+            bool partial;
+            string host = quic.Read(address + ":" + p.SrcPort(b), b, p.Data, p.DataLen, out partial);
+            if (partial) return false;
+            if (host == null) return Known(marked, address);
+            if (!targets.MatchDomain(host)) return member && Hard(sites.Level(host, false));
+            Remember(marked, address);
+            return true;
+        }
+
         void HandleQuic(byte[] b, Pkt p, DivertAddress a)
         {
-            if (IsTarget(owners.Udp(b, p)))
+            int pid = owners.Udp(b, p);
+            string path = pid > 0 ? names.Path(pid) : "";
+            bool member = targets.Match(path);
+            if ((member || everywhere) && Refused(b, p, path, member))
             {
                 Interlocked.Increment(ref Stats.Quic);
+                Inject(BuildUnreachable(b, p), a);
                 return;
             }
             Send(b, p.Total, ref a);
@@ -856,18 +960,28 @@ namespace EclipseConnection
             string name;
             int qtype;
             int qclass;
-            if (!DnsMsg.ParseQuery(b, p.Data, p.DataLen, out name, out qtype, out qclass) || (!dnsAll && !targets.MatchDomain(name)))
+            if (!DnsMsg.ParseQuery(b, p.Data, p.DataLen, out name, out qtype, out qclass))
             {
                 Send(b, p.Total, ref a);
                 return;
             }
-            int id = Bin.U16(b, p.Data);
+            bool listed = targets.MatchDomain(name);
+            if (!listed && (!dnsAll || LocalNames.Match(name, localSuffixes)))
+            {
+                Send(b, p.Total, ref a);
+                return;
+            }
             string key = name + "/" + qtype + "/" + qclass;
             byte[] hit = cache.Get(key);
             if (hit != null)
             {
-                Reply(b, p, a, hit, id);
+                Reply(b, p, a, hit);
                 Interlocked.Increment(ref Stats.Dns);
+                return;
+            }
+            if (!listed && !doh.Ready())
+            {
+                Send(b, p.Total, ref a);
                 return;
             }
             PendingDns item = new PendingDns();
@@ -875,41 +989,50 @@ namespace EclipseConnection
             Buffer.BlockCopy(b, 0, item.Packet, 0, p.Total);
             item.Info = p;
             item.Addr = a;
-            item.Id = id;
-            bool first;
             lock (pending)
             {
                 List<PendingDns> list;
-                first = !pending.TryGetValue(key, out list);
-                if (first)
+                if (pending.TryGetValue(key, out list))
                 {
-                    list = new List<PendingDns>();
-                    pending[key] = list;
+                    list.Add(item);
+                    return;
                 }
+                list = new List<PendingDns>();
                 list.Add(item);
+                pending[key] = list;
             }
-            if (!first) return;
-            byte[] query = new byte[p.DataLen];
-            Buffer.BlockCopy(b, p.Data, query, 0, p.DataLen);
-            query[0] = 0;
-            query[1] = 0;
-            ThreadPool.QueueUserWorkItem(delegate { Resolve(key, query); });
+            byte[] query = Slice(b, p);
+            Bin.W16(query, 0, 0);
+            Task work = Task.Run(delegate { return Resolve(key, query, listed); });
         }
 
-        void Resolve(string key, byte[] query)
+        static byte[] Slice(byte[] b, Pkt p)
+        {
+            byte[] data = new byte[p.DataLen];
+            Buffer.BlockCopy(b, p.Data, data, 0, p.DataLen);
+            return data;
+        }
+
+        async Task Resolve(string key, byte[] query, bool listed)
         {
             byte[] response = null;
             try
             {
-                response = doh.Query(query, 3000);
+                response = await doh.ResolveAsync(query, listed ? ListedWait : OtherWait, listed).ConfigureAwait(false);
             }
             catch (Exception)
             {
-                response = null;
             }
-            if (response != null && (response.Length < 12 || (response[2] & 0x80) == 0 || response.Length > 1400)) response = null;
-            if (response != null) cache.Put(key, response, DnsMsg.MinTtl(response));
-            else Warn(Lang.T("log.dohfail"));
+            if (DnsMsg.Good(response))
+            {
+                cache.Put(key, response, DnsMsg.KeepSeconds(response));
+                if (listed) MarkAll(response);
+            }
+            else
+            {
+                response = cache.Stale(key);
+                if (response == null) Warn(Lang.T("log.dohfail"));
+            }
             List<PendingDns> list;
             lock (pending)
             {
@@ -923,7 +1046,7 @@ namespace EclipseConnection
                 {
                     if (response != null)
                     {
-                        Reply(item.Packet, item.Info, item.Addr, response, item.Id);
+                        Reply(item.Packet, item.Info, item.Addr, response);
                         Interlocked.Increment(ref Stats.Dns);
                     }
                     else
@@ -938,46 +1061,68 @@ namespace EclipseConnection
             }
         }
 
-        void Reply(byte[] q, Pkt p, DivertAddress a, byte[] dns, int id)
+        void MarkAll(byte[] response)
         {
-            byte[] r = BuildReply(q, p, dns, id);
-            DivertAddress x = a;
-            x.Outbound = false;
-            x.Impostor = false;
-            Divert.WinDivertHelperCalcChecksums(r, (uint)r.Length, ref x, 0);
-            uint sent;
-            IntPtr h = main;
-            if (h != IntPtr.Zero) Divert.WinDivertSend(h, r, (uint)r.Length, out sent, ref x);
+            foreach (IPAddress ip in DnsMsg.Addresses(response, 1)) Mark(ip);
+            foreach (IPAddress ip in DnsMsg.Addresses(response, 28)) Mark(ip);
+        }
+
+        void Reply(byte[] q, Pkt p, DivertAddress a, byte[] dns)
+        {
+            byte[] query = Slice(q, p);
+            Inject(BuildReply(q, p, DnsMsg.AnswerTo(query, dns, DnsMsg.UdpLimit(query, AnswerLimit)), Bin.U16(query, 0)), a);
+        }
+
+        void Inject(byte[] packet, DivertAddress a)
+        {
+            a.Outbound = false;
+            a.Impostor = false;
+            Divert.WinDivertHelperCalcChecksums(packet, (uint)packet.Length, ref a, 0);
+            Send(packet, packet.Length, ref a);
+        }
+
+        static int Envelope(byte[] r, byte[] q, Pkt p, int proto)
+        {
+            if (p.V6)
+            {
+                r[0] = 0x60;
+                Bin.W16(r, 4, r.Length - 40);
+                r[6] = (byte)proto;
+                r[7] = 64;
+                Buffer.BlockCopy(q, 24, r, 8, 16);
+                Buffer.BlockCopy(q, 8, r, 24, 16);
+                return 40;
+            }
+            r[0] = 0x45;
+            Bin.W16(r, 2, r.Length);
+            Bin.W16(r, 6, 0x4000);
+            r[8] = 64;
+            r[9] = (byte)proto;
+            Buffer.BlockCopy(q, 16, r, 12, 4);
+            Buffer.BlockCopy(q, 12, r, 16, 4);
+            return 20;
         }
 
         internal static byte[] BuildReply(byte[] q, Pkt p, byte[] dns, int id)
         {
-            int ip = p.V6 ? 40 : 20;
-            byte[] r = new byte[ip + 8 + dns.Length];
-            if (p.V6)
-            {
-                r[0] = 0x60;
-                Bin.W16(r, 4, 8 + dns.Length);
-                r[6] = 17;
-                r[7] = 64;
-                Buffer.BlockCopy(q, 24, r, 8, 16);
-                Buffer.BlockCopy(q, 8, r, 24, 16);
-            }
-            else
-            {
-                r[0] = 0x45;
-                Bin.W16(r, 2, r.Length);
-                Bin.W16(r, 6, 0x4000);
-                r[8] = 64;
-                r[9] = 17;
-                Buffer.BlockCopy(q, 16, r, 12, 4);
-                Buffer.BlockCopy(q, 12, r, 16, 4);
-            }
+            byte[] r = new byte[(p.V6 ? 48 : 28) + dns.Length];
+            int ip = Envelope(r, q, p, 17);
             Bin.W16(r, ip, Bin.U16(q, p.L4 + 2));
             Bin.W16(r, ip + 2, Bin.U16(q, p.L4));
             Bin.W16(r, ip + 4, 8 + dns.Length);
             Buffer.BlockCopy(dns, 0, r, ip + 8, dns.Length);
             Bin.W16(r, ip + 8, id);
+            return r;
+        }
+
+        internal static byte[] BuildUnreachable(byte[] q, Pkt p)
+        {
+            int quote = Math.Min(p.Total, p.Data + 8);
+            byte[] r = new byte[(p.V6 ? 48 : 28) + quote];
+            int ip = Envelope(r, q, p, p.V6 ? 58 : 1);
+            r[ip] = (byte)(p.V6 ? 1 : 3);
+            r[ip + 1] = (byte)(p.V6 ? 4 : 3);
+            Buffer.BlockCopy(q, 0, r, ip + 8, quote);
             return r;
         }
 

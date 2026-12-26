@@ -27,6 +27,7 @@
 - **Kaynak tüketmez.** İş parçacıkları paket gelene kadar uyur. Panel kapatıldığında bellek serbest bırakılır, geriye yalnızca tepsi simgesi kalır.
 - **Sağlayıcına göre ayarlanır.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet ve diğerleri için öneri sırası vardır. Tek tıklık otomatik test, bağlantında gerçekten çalışan yöntemi bulur ve seçer.
 - **Kendi kendini onarır.** Bağlantılar başarısız olmaya başlarsa çalışan yöntemi kendisi bulur ve kullandığın her ağ için en iyisini hatırlar.
+- **Diğer sitelere nazik davranır.** Listeye bir tarayıcı eklersen tam yöntem yalnızca gereken sitelere uygulanır. Diğer siteler, kendi hattında ölçülen hafif bir yöntemle açılır; tasarımları, fotoğrafları ve videoları yüklenmeye devam eder.
 - **Evinle paylaşır.** Ev ağındaki telefon, tablet ve diğer cihazlar Discord'a bilgisayarın üzerinden erişebilir; bilgisayar Ethernet kablosuyla bağlı, Wi-Fi'ı olmayan bir masaüstü olsa bile.
 - **Tek tıkla kurulur.** `Kur.bat` eksik .NET Framework'ü ve WinDivert sürücüsünü indirir, doğrular ve kurar.
 - **Tamamen açık kaynaktır.** Kod MIT lisanslıdır, harici kütüphane kullanılmaz.
@@ -39,18 +40,20 @@
 | 12 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları, sıra, kopya istek, sarma ve sıra örtüşmesi elle ayarlanabilir |
 | Otomatik test | Discord sunucularına gerçek TLS bağlantısı kurarak her yöntemi ölçer, en iyisini **EN İYİ** etiketiyle öne çıkarır ve seçer |
 | Derin tarama | Hazır yöntemler yetmezse 60'tan fazla ayar birleşimini hattında dener, çalışanları karşılaştırır ve en iyisini özel yöntem olarak kaydeder |
-| Sahte kesinti koruması | Ağın araya soktuğu sahte bağlantı kesme (RST) paketlerini tanır ve yok sayar |
+| Sahte kesinti koruması | Ağın araya soktuğu sahte bağlantı kesme (RST) paketlerini tanır, gerçek sunucu yanıt verene kadar bekletir |
 | Hız testi | İndirme, yükleme, ping ve dalgalanma ölçümü. Son 10 sonuç saklanır, koruma açık ve kapalıyken fark tek tıkla karşılaştırılır |
 | Canlı Discord gecikmesi | Bağlantı sekmesinde Discord'a olan ping, dalgalanma ve kayıp küçük bir grafikle gösterilir |
 | Kendi kendini onaran koruma | Hedef bağlantıların başarılı olup olmadığını izler. Art arda başarısız olursa arka planda yeniden test eder ve çalışan yönteme geçer |
+| Diğer sitelerde hafif yöntem | Listedeki bir tarayıcının açtığı, listende olmayan sitelere hattında çalışan en hafif yöntem uygulanır. Bir site sorun çıkarırsa yalnızca o siteye farklı davranılır |
 | Ağa göre profil | Her Wi-Fi veya ağ için en iyi yöntemi hatırlar, ağlar arasında geçince kendiliğinden değiştirir |
 | Ev ağı paylaşımı | Aynı ağdaki telefon, tablet ve konsollar bu bilgisayarı DNS sunucusu olarak kullanıp hedef uygulamalara erişir |
 | Bağlantı raporu | DNS'i, engelin türünü (DNS, SNI veya IP), sunucu mesafesini ve tüm yöntemleri tanılar, sonucu sade bir dille açıklar |
 | Diller | İngilizce, Türkçe ve İspanyolca. Windows diline göre kendiliğinden seçilir, ayarlardan değiştirilebilir |
 | Güncelleme denetimi | Varsayılan olarak elle. İsteğe bağlı günlük denetim yeni sürüm çıktığında haber verir |
 | Program listesi | Discord (Stable, PTB, Canary ve güncelleyicisi) hazır gelir. Roblox tek tıkla eklenir. İstediğin `.exe` dosyasını alan adlarıyla birlikte ekleyebilirsin |
-| Güvenli DNS (DoH) | Hedef alan adları Cloudflare, Google, AdGuard veya OpenDNS üzerinden şifreli çözülür, operatör DNS'inin yanlış yanıtları devre dışı kalır |
-| QUIC engelleme | Hedef programların QUIC denemeleri düşürülür, programlar kararlı TCP bağlantısına geçer |
+| Güvenli DNS (DoH) | Hedef alan adları Cloudflare, Google, AdGuard veya OpenDNS üzerinden şifreli çözülür, operatör DNS'inin yanlış yanıtları devre dışı kalır. Bir sağlayıcı yanıt vermezse yaklaşık yarım saniyede diğeri devralır |
+| Yakın medya sunucuları | Tüm DNS sorguları şifrelenirken ya da ev ağıyla paylaşılırken, listende olmayan adlar en yakın fotoğraf ve video sunucularını bulan sağlayıcıya sorulur |
+| QUIC engelleme | Hedef alan adlarında ve Discord'da QUIC anında reddedilir, programlar beklemeden kararlı TCP bağlantısına geçer. Listedeki tarayıcının açtığı diğer siteler QUIC kullanmaya devam eder |
 | Ses bağlantısı koruması | Discord sesli sohbetinin IP keşif paketinden önce sahte UDP paketleri gönderir |
 | Windows ile başlat | Görev Zamanlayıcı kullanılır, oturum açılınca UAC sorusu olmadan tepside başlar |
 | Windows servisi | Tek tıkla servis olarak kurulur. Koruma oturum açılmadan önce başlar, panel kapalıyken de çalışır |
@@ -66,9 +69,9 @@ Türkiye'deki Discord engeli iki noktada uygulanır:
 Eclipse Connection, [WinDivert](https://reqrypt.org/windivert.html) sürücüsüyle yalnızca şu paketleri yakalar:
 
 - **TLS ClientHello:** Hedef programın ilk paketinden önce sahte bir el sıkışma (SNI: `www.google.com`) gönderilir. Sahte paket DPI cihazına ulaşır ama sunucuya ulaşmaz: düşük TTL, bozuk sağlama toplamı, geçersiz sıra numarası, MD5 imzası ya da eksik ACK bayrağı sayesinde yolda düşer veya sunucu tarafından yok sayılır. Bazı yöntemlerde sahte paket, gerçek isteğin adı değiştirilmiş bir kopyasıdır; böylece DPI cihazı onu boyutundan ya da içeriğinden ayırt edemez. Gerçek paket ayrıca parçalara bölünür ve gerekirse ters sırada gönderilir. DPI cihazı sahte adı görür, sunucu ise gerçek isteği birleştirir.
-- **DNS:** Hedef alan adlarına giden sorgular DNS-over-HTTPS ile çözülür ve yanıt doğrudan programa iletilir. Sonuçlar süresi dolana kadar önbellekte tutulur. Hiçbir DoH sunucusuna ulaşılamazsa sorgu, operatörlerin karışmadığı alternatif portlardaki çözücülere sorulur: Quad9 `9.9.9.9:9953`, ardından Yandex `77.88.8.8:1253` (GoodbyeDPI-Turkey'in kullandığı yöntem).
+- **DNS:** Hedef alan adlarına giden sorgular DNS-over-HTTPS ile çözülür ve yanıt doğrudan programa iletilir. Sonuçlar süresi dolana kadar önbellekte tutulur. Seçtiğin sağlayıcı hızlı yanıt vermezse diğerlerine de sorulur. Hiçbir DoH sunucusuna ulaşılamazsa sorgu, operatörlerin karışmadığı alternatif portlardaki çözücülere sorulur: Quad9 `9.9.9.9:9953`, ardından Yandex `77.88.8.8:1253` (GoodbyeDPI-Turkey'in kullandığı yöntem). Onlar da yanıt vermezse süresi dolalı bir saati geçmemiş son yanıt kullanılır. Evindeki cihazların adları (`.local` ve `.lan` gibi), tüm DNS sorguları şifrelenirken bile hep modeminde kalır.
 - **HTTP:** Hedef programların şifresiz (80 numaralı port) isteklerindeki `Host` satırı da aynı yöntemlerle gizlenir.
-- **QUIC:** Hedef programların QUIC başlangıç paketleri düşürülür.
+- **QUIC:** İlk QUIC paketinin içindeki sunucu adı okunur. Hedef alan adlarında ve Discord'da deneme bir ICMP mesajıyla reddedilir, program da anında TCP'ye geçer. Diğer sitelere giden QUIC, o site tam yönteme ihtiyaç duymadıkça olduğu gibi geçer.
 - **Sahte RST:** 443 ve 80 numaralı portlardan gelen bağlantı kesme paketleri denetlenir (aşağıya bak).
 
 Bağlantı kurulduktan sonraki tüm veri (mesajlar, görüntü, ses, dosyalar) olduğu gibi akar, uygulama ona dokunmaz. Bu yüzden ping ve hız değişmez.
@@ -77,7 +80,23 @@ Sahte paketlerin TTL değeri, **Eclipse Uyarlamalı** ve **Otomatik TTL** yönte
 
 ### Kendi kendini onaran koruma
 
-Koruma açıkken motor, biçimlendirdiği el sıkışmalara gelen yanıtları pasif olarak izler: TLS ServerHello gelirse yöntem çalışıyordur; sıfırlama (RST) ya da altı saniyelik sessizlik başarısızlık sayılır. Art arda üç başarısızlıkta (açılıştan ve ağ değişiminden sonra kısa bir bekleme süresiyle) uygulama yöntem testini arka planda çalıştırır, mevcut yöntem hâlâ çalışıyorsa onu korur, çalışmıyorsa en iyi çalışan yönteme geçer ve bildirim gösterir. En fazla 10 dakikada bir (başarısız denemeden sonra 30 dakikada bir) yeniden dener. Yalnızca bildirim almak istersen **Ayarlar → Koruma** bölümünden kapatabilirsin.
+Koruma açıkken motor, biçimlendirdiği el sıkışmalara gelen yanıtları pasif olarak izler: TLS ServerHello gelirse yöntem çalışıyordur; sıfırlama (RST) ya da altı saniyelik sessizlik başarısızlık sayılır. Hedef alan adlarında art arda üç başarısızlık olursa uygulama önce mevcut yöntemin Discord'a hâlâ ulaşıp ulaşmadığını sessizce denetler. Ulaşıyorsa hiçbir şey kesintiye uğramaz. Ulaşmıyorsa koruma açık kalırken tüm yöntemler arka planda test edilir, en iyi çalışan yönteme geçilir ve bildirim gösterilir. En fazla 10 dakikada bir (başarısız denemeden sonra 30 dakikada bir) yeniden dener. Yalnızca bildirim almak istersen **Ayarlar → Koruma** bölümünden kapatabilirsin. Listende olmayan sitelerdeki sorunlar hiçbir zaman test başlatmaz.
+
+### Diğer sitelerde hafif yöntem
+
+Tam yöntem engelli siteler içindir. Bazı sıradan sunucular bu yöntemin sahte paketlerini ya da çok küçük ilk parçalarını kabul etmez; o zaman sayfa tasarımı, fotoğrafları ya da videoları olmadan açılır. Bu yüzden listedeki bir tarayıcının açtığı, listende olmayan sitelere farklı davranılır:
+
+1. Uygulama, filtrenin hattında ne kadar uzakta olduğunu Discord sunucularıyla ölçer. Bu, koruma açıldıktan sonra birkaç saniye sürer ve yaklaşık altı saatte bir yinelenir.
+2. Diğer sitelere, filtreye ancak ulaşan ve sunucudan çok önce düşen tek bir sahte paket gönderilir. Gerçek istek bütün hâlinde ve değiştirilmeden gider.
+3. Bir site yine de yanıt vermezse yalnızca o site tam yönteme geçer ya da ona hiç dokunulmaz; bu bilgi altı saat hatırlanır.
+
+**Ayarlar → Ağ → Diğer sitelerde hafif yöntem** kapalıyken, önceki sürümlerde olduğu gibi her siteye seçili yöntem uygulanır.
+
+> Hafif yöntem 1.3.0 ile geldi. Türkiye'deki bir ev hattında alınan ölçümlerle geliştirildi, otomatik testlerle ve 380 sitelik sanal bir ağda denendi, ardından aynı hatta kullanıldı: Discord bağlandı, listedeki tarayıcıda sayfalar eksiksiz açıldı. Diğer sağlayıcılarda henüz denenmedi. Bir site sorun çıkarırsa lütfen bağlantı raporuyla birlikte bildir.
+
+### Yakın medya sunucuları
+
+Büyük siteler fotoğraf ve videolarını dünyanın dört bir yanındaki sunucularda tutar; hangisine bağlanacağını sorduğun DNS sağlayıcısı belirler. **Tüm DNS sorgularını şifrele** ya da **Ev ağı paylaşımı** açıkken uygulama, yaklaşık altı saatte bir on bilinen medya sunucusunun ne kadar hızlı yanıt verdiğini ölçerek dört DoH sağlayıcısını karşılaştırır. Başka bir sağlayıcı belirgin biçimde daha yakın sunucular buluyorsa listende olmayan adlar ona sorulur. Hedef alan adları her zaman senin seçtiğin sağlayıcıyı kullanır. **Ayarlar → Ağ** bölümünden kapatılabilir.
 
 ### Derin tarama
 
@@ -85,7 +104,7 @@ Koruma açıkken motor, biçimlendirdiği el sıkışmalara gelen yanıtları pa
 
 ### Sahte kesinti koruması
 
-Bazı DPI cihazları bağlantıyı, sunucudan geliyormuş gibi görünen sahte bir RST paketiyle keser. Bu paketin kat ettiği yol sunucununkinden farklı olduğu için TTL değeri de farklıdır. Uygulama, sunucunun SYN-ACK paketindeki TTL ile RST paketindeki TTL'i karşılaştırır; fark üçten büyükse paketi düşürür. Yalnızca uygulamanın az önce işlediği hedef bağlantılara uygulanır, diğer tüm RST paketleri anında ve değiştirilmeden iletilir. Bazı DPI cihazları sahte pakete sunucunun TTL değerini kopyalar (geliştirme hattındaki de böyledir); orada bu korumanın etkisi olmaz, işi engel aşma yöntemleri yapar. **Ayarlar → Koruma** bölümünden kapatılabilir.
+Bazı DPI cihazları bağlantıyı, sunucudan geliyormuş gibi görünen sahte bir RST paketiyle keser. Bu paketin kat ettiği yol sunucununkinden farklı olduğu için TTL değeri de farklıdır. Uygulama, sunucunun SYN-ACK paketindeki TTL ile RST paketindeki TTL'i karşılaştırır; fark üçten büyükse paketi bekletir. Gerçek sunucu yanıt verirse sahte paket atılır. 1,5 saniye içinde hiçbir şey gelmezse paket programa geri verilir, böylece program boşuna beklemeden yeniden deneyebilir. Yalnızca uygulamanın az önce işlediği hedef bağlantılara uygulanır, diğer tüm RST paketleri anında ve değiştirilmeden iletilir. Bazı DPI cihazları sahte pakete sunucunun TTL değerini kopyalar (geliştirme hattındaki de böyledir); orada bu korumanın etkisi olmaz, işi engel aşma yöntemleri yapar. **Ayarlar → Koruma** bölümünden kapatılabilir.
 
 ### Hız testi
 
@@ -126,7 +145,8 @@ Notlar: bilgisayar açık ve koruma etkin kalmalı. Yalnızca listendeki uygulam
 
 - her DoH sağlayıcısı, alternatif portlar, düz DNS ve sistem DNS'in (sistem DNS'i engel sayfası döndürüyor mu);
 - Discord'a doğrudan TLS bağlantısı ile aynı sunucuya kontrol adıyla yapılan bağlantının karşılaştırması; bu, SNI engelini sessiz düşürmeden ya da IP engelinden ayırır;
-- sunucu mesafesi (TTL) ve otomatik sahte TTL;
+- sunucu mesafesi (TTL), otomatik sahte TTL ve diğer siteler için hafif yöntem;
+- en yakın medya sunucularını hangi DNS sağlayıcısının bulduğu;
 - tüm yöntemler, tek tek.
 
 Sonunda sade bir özet verir. Rapor kişisel veri içermez (yerel IP, bilgisayar adı veya kullanıcı adı yok), bu yüzden yardım isterken gönül rahatlığıyla paylaşabilirsin.
@@ -174,7 +194,7 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 ### Hazır paketle (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.2.1.zip` dosyasını indir ve bir klasöre çıkar.
+1. [Releases](../../releases) sayfasından `EclipseConnection-1.3.0.zip` dosyasını indir ve bir klasöre çıkar.
 2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
 3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
@@ -204,7 +224,7 @@ Kurulum mesajları Windows diline göre (İngilizce, Türkçe veya İspanyolca) 
 | **Yöntemler** | Tüm yöntemler, test sonuçları, **EN İYİ** ve **ÖNERİLEN** etiketleri, derin tarama, özel yöntem düzenleyicisi |
 | **Programlar** | Tünellenen programlar. Her biri tek tıkla açılıp kapatılır, yenileri eklenir |
 | **Hız** | İnternet hız testi, koruma açık/kapalı karşılaştırması ve son sonuçlar |
-| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, sahte kesinti koruması, ağ profilleri, DNS, QUIC, ses koruması, ev ağı paylaşımı, güncellemeler, bağlantı raporu, günlük kayıtları |
+| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, sahte kesinti koruması, ağ profilleri, DNS, yakın medya sunucuları, QUIC, ses koruması, hafif yöntem, ev ağı paylaşımı, güncellemeler, bağlantı raporu, günlük kayıtları |
 
 Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+5` sekmeler arasında geçiş yapar.
 
@@ -261,16 +281,18 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 
 - Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.2.1.zip` paketini üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.3.0.zip` paketini üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.2.1` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.3.0` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
 ```
 assets/            Simge ve logo
 scripts/           Derleme ve kurulum betikleri (lang.ps1 kurulum metinlerini içerir)
-src/Engine.cs      Paket motoru: bölme, sahte paket, DNS, QUIC, sahte RST koruması, sağlık izleme
+src/Engine.cs      Paket motoru: bölme, sahte paket, DNS, QUIC, sahte RST koruması
+src/Flows.cs       Açık el sıkışmalar, yeniden denemeler ve sağlık izleme
+src/Sites.cs       Hangi siteye nasıl davranılacağını hatırlar
 src/Host.cs        Motoru kendini onarma, ağ profilleri ve paylaşımla çalıştırır
 src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
 src/Prober.cs      Otomatik test ve derin tarama
@@ -283,6 +305,8 @@ src/Updater.cs     Güncelleme denetimi
 src/Lang.cs        İngilizce, Türkçe ve İspanyolca metinler
 src/Doh.cs         DNS-over-HTTPS istemcisi
 src/Dns.cs         DNS mesajları ve önbellek
+src/Near.cs        En yakın medya sunucularını bulan DNS sağlayıcısını seçer
+src/Quic.cs        QUIC başlangıç paketlerindeki sunucu adını okur
 src/Owners.cs      Bağlantının hangi programa ait olduğunu bulma
 src/Tls.cs         TLS ClientHello ve HTTP ayrıştırma, sahte istekler
 src/Packet.cs      IPv4/IPv6, TCP ve UDP başlıkları
@@ -318,8 +342,8 @@ Evet. Bilgisayar Wi-Fi yayını yapmaz, bunu modem yapar. Bilgisayarı modeme Et
 **Hiçbir yöntem çalışmıyor.**
 Önce **Yöntemler → Derin tarama**'yı dene. Olmazsa **Güvenli DNS** sağlayıcısını değiştirip testi tekrarla, ardından bir **bağlantı raporu** oluştur: özeti engelin DNS, SNI ya da IP düzeyinde olduğunu gösterir. IP düzeyindeki bir engel yerel paket düzenlemesiyle aşılamaz, VPN gerekir.
 
-**Bazı siteler yavaşladı.**
-Varsayılan olarak yalnızca listedeki programlar etkilenir. **Tarayıcılarda da uygula** açıksa ve tarayıcıda yavaşlık varsa TTL kullanmayan bir yöntem (Hafif Bölme, Ters Sıra, Örtüşen Sıra) dene.
+**Bir site tasarımı, fotoğrafları ya da videoları olmadan açılıyor veya yavaş.**
+Varsayılan olarak yalnızca listedeki programlar etkilenir. Listeye tarayıcı eklediysen ya da **Tarayıcılarda da uygula** açıksa 1.3.0 veya üstüne güncelle: önceki sürümler böyle bir tarayıcının açtığı her siteye tam yöntemi uyguluyor ve hepsinde QUIC'i engelliyordu, bazı sunucular da bunu kabul etmiyor. Ardından **Ayarlar → Ağ → Diğer sitelerde hafif yöntem** seçeneğinin açık olduğuna bak. **Tüm DNS sorgularını şifrele** açıksa **Yakın medya sunucuları** da açık kalsın. Tek bir site hâlâ sorun çıkarıyorsa sayfayı bir iki kez yenile; uygulama o siteye davranışını kendiliğinden değiştirir.
 
 **Sürücü yüklenemedi hatası alıyorum.**
 Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
@@ -329,11 +353,12 @@ Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulan
 
 ## Güvenlik ve gizlilik
 
-- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, otomatik test, kendini onarma ve bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları (derin tarama dahil), panelin **Bağlantı** sekmesi açıkken `gateway.discord.gg` adresine atılan ping, — yalnızca sen başlatırsan — `speed.cloudflare.com` ile yapılan hız testi ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir. Hız testinde Cloudflare, ziyaret ettiğin her site gibi IP adresini görür; sonuçlar yalnızca bilgisayarında saklanır.
+- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, hafif yöntem ölçülürken (açılıştan sonra ve yaklaşık altı saatte bir) ve otomatik test, derin tarama, kendini onarma ile bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları, — yalnızca **Yakın medya sunucuları** ile birlikte **Tüm DNS sorgularını şifrele** ya da **Ev ağı paylaşımı** açıkken ve bağlantı raporu sırasında — yaklaşık altı saatte bir dört DoH sağlayıcısının on bilinen medya sunucusuyla karşılaştırılması, panelin **Bağlantı** sekmesi açıkken `gateway.discord.gg` adresine atılan ping, — yalnızca sen başlatırsan — `speed.cloudflare.com` ile yapılan hız testi ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir. Hız testinde Cloudflare, ziyaret ettiğin her site gibi IP adresini görür; sonuçlar yalnızca bilgisayarında saklanır.
+- **Yakın medya sunucuları** kullanılırken, listende olmayan adlar seçtiğin sağlayıcı yerine dört DoH sağlayıcısından bir başkasına sorulabilir. Yalnızca kendi seçimini kullanmak istersen bu ayarı kapat.
 - Ev ağı paylaşımı varsayılan olarak kapalıdır. Açıkken yalnızca özel adreslerde dinler, yalnızca aynı yerel alt ağdaki cihazlara yanıt verir, yalnızca listendeki alan adlarını aktarır ve Windows güvenlik duvarı kuralı uygulamayla, yerel alt ağla ve özel ağlarla sınırlıdır.
 - Uygulama `Program Files` altına, ayarlar ise yalnızca yöneticilerin yazabildiği bir klasöre kurulur. Böylece yetkisiz bir kullanıcı yönetici olarak çalışan dosyaları değiştiremez.
 - Kurulumda indirilen her dosya doğrulanır: WinDivert için sabit SHA-256 özetleri, .NET Framework için Microsoft Authenticode imzası.
-- Paket motoru giden paketlerden yalnızca yukarıda sayılanları yakalar. Gelen trafik, uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur. Tek istisna sahte kesinti korumasıdır: 443 ve 80 numaralı portlardan gelen RST paketleri denetlenir, sahte olanlar düşürülür, diğerleri değiştirilmeden iletilir. İçinde veri taşıyan gelen paketler hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
+- Paket motoru giden paketlerden yalnızca yukarıda sayılanları yakalar. Gelen trafik, uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur. Tek istisna sahte kesinti korumasıdır: 443 ve 80 numaralı portlardan gelen RST paketleri denetlenir, sahte olanlar en fazla 1,5 saniye bekletilir ya da düşürülür, diğerleri değiştirilmeden iletilir. İçinde veri taşıyan gelen paketler hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
 - Bağlantı raporu yerel IP adresi, bilgisayar adı veya kullanıcı adı içermez. Günlükler ve kayıtlı ağ adları bilgisayarında kalır.
 
 ## Lisans

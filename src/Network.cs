@@ -202,6 +202,7 @@ namespace EclipseConnection
             bool chosenHere = cfg.StrategyNet.Length == 0 || string.Equals(cfg.StrategyNet, net.Id, StringComparison.OrdinalIgnoreCase);
             NetworkProfile p = cfg.NetworkFor(net.Id);
             bool switched = false;
+            if (!chosenHere) cfg.Soft = p != null ? p.Soft : "";
             if (!chosenHere && p != null && Strategy.Known(p.Strategy))
             {
                 switched = !string.Equals(cfg.Strategy, p.Strategy, StringComparison.OrdinalIgnoreCase);
@@ -235,6 +236,7 @@ namespace EclipseConnection
             p.Best = cfg.Best;
             p.Tested = cfg.Tested;
             p.Baseline = cfg.Baseline;
+            p.Soft = cfg.Soft;
             p.Tests = TestRecord.Copy(cfg.Tests);
             p.Seen = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             cfg.StrategyNet = net.Id;
@@ -247,6 +249,7 @@ namespace EclipseConnection
             to.Best = from.Best;
             to.Tested = from.Tested;
             to.Baseline = from.Baseline;
+            to.Soft = from.Soft;
             to.Tests = TestRecord.Copy(from.Tests);
             to.Networks = new List<NetworkProfile>();
             foreach (NetworkProfile n in from.Networks)
@@ -258,6 +261,7 @@ namespace EclipseConnection
                 c.Best = n.Best;
                 c.Tested = n.Tested;
                 c.Baseline = n.Baseline;
+                c.Soft = n.Soft;
                 c.Seen = n.Seen;
                 c.Tests = TestRecord.Copy(n.Tests);
                 to.Networks.Add(c);

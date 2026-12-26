@@ -73,6 +73,30 @@ namespace EclipseConnection
             get { return (Fooling & Fool.AutoTtl) != 0; }
         }
 
+        public Strategy Under(int hop)
+        {
+            if (hop <= 0 || custom != null || UsesAutoTtl || FakeTtl <= hop + 1) return this;
+            return new Strategy(Id, Fooling, hop + 1, Repeat, Splits, Disorder, Mirror, Overlap, Wrap, null);
+        }
+
+        public static readonly Strategy Raw = new Strategy("raw", 0, 0, 1, null, false);
+        public static readonly Strategy Cut = new Strategy("split", 0, 0, 1, new int[] { SniMiddle }, false);
+        public static readonly Strategy Swap = new Strategy("disorder", 0, 0, 1, new int[] { SniMiddle }, true);
+        static readonly Strategy[] low = BuildLow();
+
+        static Strategy[] BuildLow()
+        {
+            Strategy[] list = new Strategy[Soft.LastHop + 2];
+            list[0] = Raw;
+            for (int i = 1; i < list.Length; i++) list[i] = new Strategy("low", Fool.Ttl, i, 1, null, false);
+            return list;
+        }
+
+        public static Strategy Low(int ttl)
+        {
+            return low[Math.Max(0, Math.Min(low.Length - 1, ttl))];
+        }
+
         public static readonly Strategy[] Builtin = new Strategy[]
         {
             new Strategy("eclipse", Fool.AutoTtl, 5, 1, new int[] { 2, SniMiddle }, true),
@@ -152,6 +176,41 @@ namespace EclipseConnection
                 else sb.Append(v.ToString(CultureInfo.InvariantCulture));
             }
             return sb.ToString();
+        }
+    }
+
+    internal static class Soft
+    {
+        public const string Unknown = "";
+        public const string Split = "split";
+        public const string Reverse = "reverse";
+        public const string Full = "full";
+        public const string Open = "open";
+        public const int FirstHop = 2;
+        public const int LastHop = 10;
+
+        public static string Clean(string value)
+        {
+            string v = (value ?? "").Trim().ToLowerInvariant();
+            return v == Full || Passes(v) ? v : Unknown;
+        }
+
+        public static int Hop(string value)
+        {
+            int n;
+            return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= FirstHop && n <= LastHop ? n : 0;
+        }
+
+        public static bool Passes(string value)
+        {
+            return value == Split || value == Reverse || value == Open || Hop(value) > 0;
+        }
+
+        public static string Describe(string value)
+        {
+            if (Hop(value) > 0) return Lang.F("soft.hop", value);
+            if (value == Split || value == Reverse) return Lang.T("soft.cut");
+            return Lang.T(value == Full ? "soft.full" : value == Open ? "soft.open" : "soft.unknown");
         }
     }
 

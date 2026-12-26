@@ -217,9 +217,11 @@ namespace EclipseConnection
         readonly FlatButton forget = new FlatButton(Lang.T("set.forgetbtn"), false);
         readonly Selector dns = new Selector("", true);
         readonly ToggleSwitch dnsAll = new ToggleSwitch();
+        readonly ToggleSwitch near = new ToggleSwitch();
         readonly ToggleSwitch quic = new ToggleSwitch();
         readonly ToggleSwitch voice = new ToggleSwitch();
         readonly ToggleSwitch reset = new ToggleSwitch();
+        readonly ToggleSwitch gentle = new ToggleSwitch();
         readonly ToggleSwitch everywhere = new ToggleSwitch();
         readonly ToggleSwitch lan = new ToggleSwitch();
         readonly FlatButton lanInfo = new FlatButton(Lang.T("set.show"), false);
@@ -256,13 +258,15 @@ namespace EclipseConnection
             items.Add(new SettingRow(Lang.T("set.reset"), Lang.T("set.reset.d"), reset));
             profilesRow = new SettingRow(Lang.T("set.profiles"), Lang.T("set.profiles.d"), profiles);
             items.Add(profilesRow);
-            forgetRow = new SettingRow(Lang.T("set.forget"), "", forget);
+            forgetRow = new SettingRow(Lang.T("set.forget"), Lang.F("set.forget.d", 0), forget);
             items.Add(forgetRow);
             items.Add(new SectionLabel(Lang.T("sec.network")));
             items.Add(new SettingRow(Lang.T("set.dns"), Lang.T("set.dns.d"), dns));
             items.Add(new SettingRow(Lang.T("set.dnsall"), Lang.T("set.dnsall.d"), dnsAll));
+            items.Add(new SettingRow(Lang.T("set.near"), Lang.T("set.near.d"), near));
             items.Add(new SettingRow(Lang.T("set.quic"), Lang.T("set.quic.d"), quic));
             items.Add(new SettingRow(Lang.T("set.voice"), Lang.T("set.voice.d"), voice));
+            items.Add(new SettingRow(Lang.T("set.gentle"), Lang.T("set.gentle.d"), gentle));
             items.Add(new SettingRow(Lang.T("set.everywhere"), Lang.T("set.everywhere.d"), everywhere));
             lanRow = new SettingRow(Lang.T("set.lan"), Lang.T("set.lan.d"), lan);
             items.Add(lanRow);
@@ -327,6 +331,11 @@ namespace EclipseConnection
                 Ctl.Config.DnsAll = dnsAll.On;
                 Ctl.Save(true);
             };
+            near.Toggled += delegate
+            {
+                Ctl.Config.NearMedia = near.On;
+                Ctl.Save(true);
+            };
             quic.Toggled += delegate
             {
                 Ctl.Config.BlockQuic = quic.On;
@@ -335,6 +344,11 @@ namespace EclipseConnection
             voice.Toggled += delegate
             {
                 Ctl.Config.VoiceGuard = voice.On;
+                Ctl.Save(true);
+            };
+            gentle.Toggled += delegate
+            {
+                Ctl.Config.Gentle = gentle.On;
                 Ctl.Save(true);
             };
             everywhere.Toggled += delegate
@@ -415,8 +429,10 @@ namespace EclipseConnection
             profiles.On = cfg.Profiles;
             dns.Value = DohProvider.Find(cfg.Dns) != null ? DohProvider.Find(cfg.Dns).Id : "off";
             dnsAll.On = cfg.DnsAll;
+            near.On = cfg.NearMedia;
             quic.On = cfg.BlockQuic;
             voice.On = cfg.VoiceGuard;
+            gentle.On = cfg.Gentle;
             everywhere.On = cfg.Everywhere;
             lan.On = cfg.LanShare;
             updateAuto.On = cfg.UpdateCheck;
@@ -447,8 +463,10 @@ namespace EclipseConnection
             forget.Enabled = idle && cfg.Networks.Count > 0;
             dns.Enabled = idle;
             dnsAll.Enabled = idle && cfg.DnsEnabled;
+            near.Enabled = idle && ((cfg.DnsEnabled && cfg.DnsAll) || cfg.LanShare);
             quic.Enabled = idle;
             voice.Enabled = idle;
+            gentle.Enabled = idle;
             everywhere.Enabled = idle;
             lan.Enabled = idle;
             updateAuto.Enabled = idle;

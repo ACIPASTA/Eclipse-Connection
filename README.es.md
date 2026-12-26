@@ -27,6 +27,7 @@
 - **Consume poco.** Los hilos duermen hasta que llega un paquete. Al cerrar el panel se libera su memoria y solo queda el icono de la bandeja.
 - **Ajustado a tu proveedor.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet y otros tienen su propio orden recomendado. Una prueba de un clic encuentra el método que realmente funciona en tu línea y lo selecciona.
 - **Se repara solo.** Si las conexiones empiezan a fallar, la aplicación encuentra por sí misma un método que funcione y recuerda el mejor para cada red que uses.
+- **Cuidadoso con todo lo demás.** Si añades un navegador, solo reciben el método completo los sitios que lo necesitan. Los demás se abren con un método ligero medido en tu propia línea, así que sus estilos, imágenes y vídeos siguen cargando.
 - **Comparte con tu casa.** Los teléfonos, tabletas y otros dispositivos de tu red doméstica pueden acceder a Discord a través de tu PC, aunque el PC sea un equipo de sobremesa conectado por cable Ethernet.
 - **Instalación en un clic.** `Kur.bat` descarga, verifica e instala .NET Framework (si falta) y el controlador WinDivert.
 - **Totalmente de código abierto.** Licencia MIT, sin bibliotecas de terceros.
@@ -39,18 +40,20 @@
 | 12 métodos integrados + personalizado | Tipo de paquete señuelo, TTL, repeticiones, puntos de división, orden, saludo copiado, envoltura y secuencia solapada configurables a mano |
 | Prueba automática | Mide cada método con conexiones TLS reales a Discord, marca al ganador como **MEJOR** y lo selecciona |
 | Análisis a fondo | Si los métodos integrados no bastan, prueba más de 60 combinaciones en tu línea, compara las que funcionan y guarda la mejor como método personalizado |
-| Protección contra cortes falsos | Reconoce e ignora los paquetes de desconexión (RST) falsificados por la red |
+| Protección contra cortes falsos | Reconoce los paquetes de desconexión (RST) falsificados por la red y los retiene mientras responde el servidor real |
 | Prueba de velocidad | Descarga, subida, ping y variación. Guarda los últimos 10 resultados y compara con y sin protección en un clic |
 | Latencia de Discord en vivo | Ping, variación y pérdida hacia Discord con un pequeño gráfico en la pestaña Conexión |
 | Protección autorreparable | Vigila si las conexiones a los destinos tienen éxito. Si fallan repetidamente, vuelve a probar en segundo plano y cambia a un método que funcione |
+| Método ligero en otros sitios | Los sitios fuera de tu lista que abre un navegador de la lista reciben el tratamiento más ligero que funciona en tu línea. Si un sitio da problemas, solo cambia el trato de ese sitio |
 | Perfiles por red | Recuerda el mejor método para cada Wi-Fi o red y cambia automáticamente al pasar de una a otra |
 | Compartir con la red doméstica | Teléfonos, tabletas y consolas de la misma red acceden a tus aplicaciones de destino usando este PC como servidor DNS |
 | Informe de conexión | Diagnostica el DNS, el tipo de bloqueo (DNS, SNI o IP), la distancia al servidor y cada método, y explica el resultado en lenguaje claro |
 | Idiomas | Inglés, turco y español. Se elige automáticamente según el idioma de Windows y se puede cambiar en Ajustes |
 | Buscar actualizaciones | Manual por defecto. Comprobación diaria opcional que te avisa cuando sale una nueva versión |
 | Lista de programas | Discord (Stable, PTB, Canary y su actualizador) viene incluido. Roblox se añade con un clic. Añade cualquier `.exe` junto con sus dominios |
-| DNS seguro (DoH) | Los dominios de destino se resuelven mediante Cloudflare, Google, AdGuard u OpenDNS, así las respuestas DNS falsas del proveedor dejan de importar |
-| Bloqueo de QUIC | Se descartan los intentos QUIC de los programas de destino, que pasan a usar TCP estable |
+| DNS seguro (DoH) | Los dominios de destino se resuelven mediante Cloudflare, Google, AdGuard u OpenDNS, así las respuestas DNS falsas del proveedor dejan de importar. Si un proveedor no responde, otro lo releva en cerca de medio segundo |
+| Servidores multimedia cercanos | Cuando se cifran todas las consultas DNS o se comparten con tu casa, los nombres fuera de tu lista se preguntan al proveedor que encuentra los servidores de imágenes y vídeos más cercanos |
+| Bloqueo de QUIC | QUIC se rechaza al instante en los dominios de destino y en Discord, que pasan a usar TCP estable sin esperar. Los demás sitios que abre un navegador de la lista siguen usando QUIC |
 | Protección de voz | Envía paquetes UDP señuelo antes del paquete de descubrimiento de IP de la voz de Discord |
 | Iniciar con Windows | Usa el Programador de tareas; arranca en la bandeja al iniciar sesión sin aviso de UAC |
 | Servicio de Windows | Se instala como servicio con un clic. La protección empieza antes de iniciar sesión y sigue activa con el panel cerrado |
@@ -66,9 +69,9 @@ El bloqueo de Discord en Turquía se aplica en dos puntos:
 Eclipse Connection usa el controlador [WinDivert](https://reqrypt.org/windivert.html) para capturar solo estos paquetes:
 
 - **TLS ClientHello:** Antes del primer paquete del programa de destino se envía un saludo señuelo (SNI `www.google.com`). El señuelo llega al equipo DPI pero no al servidor: gracias a un TTL bajo, una suma de verificación incorrecta, un número de secuencia no válido, una firma MD5 o la falta del indicador ACK, se pierde por el camino o el servidor lo ignora. En algunos métodos el señuelo es una copia de la petición real con otro nombre, así el equipo DPI no puede distinguirlo por tamaño ni contenido. El paquete real además se divide en partes y, si hace falta, se envía en orden inverso. El equipo DPI ve el nombre señuelo mientras el servidor reconstruye la petición real.
-- **DNS:** Las consultas de los dominios de destino se resuelven por DNS sobre HTTPS y la respuesta se entrega directamente al programa. Los resultados se guardan en caché hasta que caducan. Si no se puede llegar a ningún servidor DoH, la consulta va a resolutores en puertos alternativos en los que los proveedores no interfieren: Quad9 `9.9.9.9:9953` y luego Yandex `77.88.8.8:1253` (el método que usa GoodbyeDPI-Turkey).
+- **DNS:** Las consultas de los dominios de destino se resuelven por DNS sobre HTTPS y la respuesta se entrega directamente al programa. Los resultados se guardan en caché hasta que caducan. Si el proveedor que elegiste no responde rápido, se pregunta también a los demás. Si no se puede llegar a ningún servidor DoH, la consulta va a resolutores en puertos alternativos en los que los proveedores no interfieren: Quad9 `9.9.9.9:9953` y luego Yandex `77.88.8.8:1253` (el método que usa GoodbyeDPI-Turkey). Si tampoco responden, se usa una respuesta que haya caducado hace menos de una hora. Los nombres de los dispositivos de tu casa (como `.local` y `.lan`) se quedan siempre en tu router, incluso cuando se cifran todas las consultas DNS.
 - **HTTP:** La línea `Host` de las peticiones sin cifrar (puerto 80) de los programas de destino se oculta con los mismos métodos.
-- **QUIC:** Se descartan los paquetes iniciales QUIC de los programas de destino.
+- **QUIC:** Se lee el nombre del servidor que va dentro del primer paquete QUIC. En los dominios de destino y en Discord el intento se rechaza con un mensaje ICMP, y el programa pasa a TCP al instante. El QUIC hacia otros sitios pasa sin cambios, salvo que ese sitio haya necesitado el método completo.
 - **RST falso:** Se comprueban los paquetes de desconexión que llegan de los puertos 443 y 80 (ver más abajo).
 
 Todo lo que viene después de establecer la conexión (mensajes, vídeo, voz, archivos) fluye sin cambios. Por eso el ping y la velocidad no varían.
@@ -77,7 +80,23 @@ En los métodos **Eclipse adaptativo** y **TTL automático**, el TTL del señuel
 
 ### Autorreparación
 
-Con la protección activa, el motor observa de forma pasiva las respuestas a los saludos que modificó: un ServerHello de TLS significa que el método funciona; un reinicio (RST) o seis segundos de silencio cuentan como fallo. Tras tres fallos seguidos (con un margen de 45 segundos después del arranque o de un cambio de red), la aplicación ejecuta la prueba de métodos en segundo plano, mantiene el método actual si sigue funcionando o cambia al mejor que funcione, y muestra una notificación. Lo reintenta como mucho cada 10 minutos (30 minutos después de un intento fallido). Si prefieres que solo te avise, desactívalo en **Ajustes → Protección**.
+Con la protección activa, el motor observa de forma pasiva las respuestas a los saludos que modificó: un ServerHello de TLS significa que el método funciona; un reinicio (RST) o seis segundos de silencio cuentan como fallo. Tras tres fallos seguidos en dominios de destino, la aplicación comprueba primero en silencio si el método actual sigue llegando a Discord. Si llega, no se interrumpe nada. Si no llega, prueba todos los métodos en segundo plano mientras la protección sigue activa, cambia al mejor que funcione y muestra una notificación. Lo reintenta como mucho cada 10 minutos (30 minutos después de un intento fallido). Si prefieres que solo te avise, desactívalo en **Ajustes → Protección**. Los problemas con sitios fuera de tu lista nunca inician una prueba.
+
+### Método ligero en otros sitios
+
+El método completo está pensado para sitios bloqueados. Algunos servidores corrientes no aceptan sus señuelos o sus primeros fragmentos muy pequeños, y entonces la página se abre sin estilos, imágenes o vídeos. Por eso los sitios fuera de tu lista que abre un navegador de la lista se tratan de otra manera:
+
+1. La aplicación mide a qué distancia está el filtro en tu línea usando los servidores de Discord. Tarda unos segundos tras activar la protección y se repite cada seis horas aproximadamente.
+2. Los demás sitios reciben un único señuelo que llega justo hasta el filtro y muere mucho antes del servidor. La petición real se envía entera y sin cambios.
+3. Si un sitio sigue sin responder, solo ese sitio pasa al método completo o deja de tocarse, y se recuerda durante seis horas.
+
+Con **Ajustes → Red → Método ligero en otros sitios** desactivado, todos los sitios reciben el método elegido, como en las versiones anteriores.
+
+> El método ligero llegó en la versión 1.3.0. Se desarrolló con mediciones de una línea doméstica de Turquía, se comprobó con pruebas automáticas y una red simulada de 380 sitios, y después se usó en esa misma línea: Discord conectó y las páginas se cargaron completas en un navegador de la lista. Aún no se ha probado con otros proveedores. Si un sitio te da problemas, abre una incidencia con un informe de conexión.
+
+### Servidores multimedia cercanos
+
+Los sitios grandes guardan sus imágenes y vídeos en servidores de todo el mundo, y el proveedor DNS al que preguntas decide cuál te toca. Con **Cifrar todas las consultas DNS** o **Compartir en red doméstica** activado, la aplicación compara los cuatro proveedores DoH cada seis horas aproximadamente, midiendo lo rápido que responden diez servidores multimedia conocidos. Si otro proveedor encuentra servidores claramente más cercanos, los nombres fuera de tu lista se le preguntan a él. Los dominios de destino usan siempre el proveedor que elegiste. Se puede desactivar en **Ajustes → Red**.
 
 ### Análisis a fondo
 
@@ -85,7 +104,7 @@ Con la protección activa, el motor observa de forma pasiva las respuestas a los
 
 ### Protección contra cortes falsos
 
-Algunos equipos DPI cortan la conexión con un paquete RST falsificado que finge venir del servidor. Ese paquete recorre otro camino, así que su TTL también es distinto. La aplicación compara el TTL del SYN-ACK del servidor con el del RST y descarta el paquete si difieren en más de tres. Solo se aplica a conexiones de destino que la aplicación acaba de tratar; cualquier otro RST se entrega al instante y sin cambios. Algunos equipos DPI copian el TTL del servidor en el paquete falso (el de la línea de desarrollo lo hace); ahí esta protección no tiene efecto y son los métodos de evasión los que hacen el trabajo. Se puede desactivar en **Ajustes → Protección**.
+Algunos equipos DPI cortan la conexión con un paquete RST falsificado que finge venir del servidor. Ese paquete recorre otro camino, así que su TTL también es distinto. La aplicación compara el TTL del SYN-ACK del servidor con el del RST y retiene el paquete si difieren en más de tres. Si el servidor real responde, el paquete falso se descarta. Si no llega nada en 1,5 segundos, se devuelve al programa para que pueda reintentarlo al momento en lugar de esperar. Solo se aplica a conexiones de destino que la aplicación acaba de tratar; cualquier otro RST se entrega al instante y sin cambios. Algunos equipos DPI copian el TTL del servidor en el paquete falso (el de la línea de desarrollo lo hace); ahí esta protección no tiene efecto y son los métodos de evasión los que hacen el trabajo. Se puede desactivar en **Ajustes → Protección**.
 
 ### Prueba de velocidad
 
@@ -126,7 +145,8 @@ Notas: el PC debe seguir encendido y con la protección activa. Solo las conexio
 
 - cada proveedor DoH, los puertos alternativos, el DNS normal y el DNS del sistema (y si este devuelve una página de bloqueo);
 - una conexión TLS directa a Discord comparada con un nombre de control en el mismo servidor, lo que distingue un bloqueo SNI de un descarte silencioso o un bloqueo por IP;
-- la distancia al servidor (TTL) y el TTL automático del señuelo;
+- la distancia al servidor (TTL), el TTL automático del señuelo y el método ligero para otros sitios;
+- qué proveedor DNS encuentra los servidores multimedia más cercanos;
 - todos los métodos, uno por uno.
 
 Termina con un resumen en lenguaje claro. El informe no contiene datos personales (ni IP local, ni nombre del equipo, ni nombre de usuario), así que puedes compartirlo sin problema al pedir ayuda.
@@ -174,7 +194,7 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 ### Con el paquete publicado (recomendado)
 
-1. Descarga `EclipseConnection-1.2.1.zip` desde la página de [Releases](../../releases) y extráelo.
+1. Descarga `EclipseConnection-1.3.0.zip` desde la página de [Releases](../../releases) y extráelo.
 2. Haz doble clic en `Kur.bat` y acepta el aviso de administrador.
 3. Cuando se abra el panel, pulsa el botón de encendido. La primera vez se recomienda pulsar **Buscar automáticamente el mejor método**.
 
@@ -204,7 +224,7 @@ Los mensajes de instalación siguen el idioma de Windows (inglés, turco o espa�
 | **Métodos** | Todos los métodos, resultados de las pruebas, etiquetas **MEJOR** y **RECOMENDADO**, análisis a fondo, editor del método personalizado |
 | **Programas** | Programas tunelizados. Cada uno se activa o desactiva con un clic; se pueden añadir nuevos |
 | **Velocidad** | Prueba de velocidad, comparación con y sin protección, últimos resultados |
-| **Ajustes** | Idioma, inicio, servicio, autorreparación, protección contra cortes falsos, perfiles por red, DNS, QUIC, protección de voz, compartir con la red doméstica, actualizaciones, informe de conexión, registros |
+| **Ajustes** | Idioma, inicio, servicio, autorreparación, protección contra cortes falsos, perfiles por red, DNS, servidores multimedia cercanos, QUIC, protección de voz, método ligero, compartir con la red doméstica, actualizaciones, informe de conexión, registros |
 
 Cerrar el panel no cierra la aplicación; sigue funcionando en la bandeja. Para salir, haz clic derecho en el icono de la bandeja y elige **Salir**. Con el panel abierto, `Ctrl+1`…`Ctrl+5` cambian de pestaña.
 
@@ -261,16 +281,18 @@ El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall,
 
 - La salida va a `build\`. Los archivos de WinDivert se verifican y se colocan en `build\x64` y `build\x86`.
 - Para ejecutarla directamente desde `build\`, copia `WinDivert.dll` y `WinDivert64.sys` (en Windows de 32 bits, `WinDivert32.sys` de la carpeta `x86`) junto al exe. Por seguridad, **Servicio de Windows** e **Iniciar con Windows** solo se pueden activar en una aplicación instalada en `Program Files`, porque inician la aplicación con permisos de administrador.
-- `-Package` crea el paquete `dist\EclipseConnection-1.2.1.zip` y muestra su SHA-256.
+- `-Package` crea el paquete `dist\EclipseConnection-1.3.0.zip` y muestra su SHA-256.
 - La compilación usa el compilador de .NET Framework incluido en Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.2.1`), el paquete se sube automáticamente a GitHub Releases.
+- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.3.0`), el paquete se sube automáticamente a GitHub Releases.
 
 ### Estructura del proyecto
 
 ```
 assets/            Icono y logotipo
 scripts/           Scripts de compilación e instalación (lang.ps1 contiene los textos de instalación)
-src/Engine.cs      Motor de paquetes: división, señuelos, DNS, QUIC, protección contra RST falsos, vigilancia de estado
+src/Engine.cs      Motor de paquetes: división, señuelos, DNS, QUIC, protección contra RST falsos
+src/Flows.cs       Saludos en curso, reintentos y vigilancia de estado
+src/Sites.cs       Recuerda qué trato necesita cada sitio
 src/Host.cs        Ejecuta el motor con autorreparación, perfiles por red y uso compartido
 src/Strategy.cs    Métodos y recomendaciones por proveedor
 src/Prober.cs      Prueba automática y análisis a fondo
@@ -283,6 +305,8 @@ src/Updater.cs     Búsqueda de actualizaciones
 src/Lang.cs        Textos en inglés, turco y español
 src/Doh.cs         Cliente DNS sobre HTTPS
 src/Dns.cs         Mensajes DNS y caché
+src/Near.cs        Encuentra el proveedor DNS con los servidores multimedia más cercanos
+src/Quic.cs        Lee el nombre del servidor en los paquetes iniciales QUIC
 src/Owners.cs      Averigua a qué programa pertenece una conexión
 src/Tls.cs         Análisis de TLS ClientHello y HTTP, peticiones señuelo
 src/Packet.cs      Cabeceras IPv4/IPv6, TCP y UDP
@@ -318,8 +342,8 @@ Sí. El PC nunca emite Wi-Fi; eso lo hace el módem. Conecta el PC al módem o r
 **Ningún método funciona.**
 Prueba primero **Métodos → Análisis a fondo**. Si no basta, cambia el proveedor de **DNS seguro**, repite la prueba y después genera un **informe de conexión**: su resumen indica si el bloqueo es a nivel de DNS, SNI o IP. Un bloqueo por IP no se puede resolver modificando paquetes localmente; hace falta una VPN.
 
-**Algunas webs van más lentas.**
-Por defecto solo se ven afectados los programas de la lista. Si **Aplicar también en navegadores** está activado y un navegador va lento, prueba un método sin señuelos TTL (División ligera, Orden inverso, Secuencia solapada).
+**Una web se abre sin estilos, imágenes o vídeos, o va lenta.**
+Por defecto solo se ven afectados los programas de la lista. Si añadiste un navegador o activaste **Aplicar también en navegadores**, actualiza a la versión 1.3.0 o posterior: las anteriores aplicaban el método completo a todos los sitios que abría ese navegador y bloqueaban QUIC en todos ellos, y algunos servidores no lo aceptan. Después comprueba que **Ajustes → Red → Método ligero en otros sitios** esté activado. Si usas **Cifrar todas las consultas DNS**, deja activado también **Servidores multimedia cercanos**. Si un sitio concreto sigue dando problemas, recárgalo una o dos veces: la aplicación cambia sola el trato de ese sitio.
 
 **Aparece un error de que no se pudo cargar el controlador.**
 El código de error del panel indica el motivo: `577` no se pudo verificar la firma del controlador, `1275` un software de seguridad bloqueó el controlador, `1753` el servicio Motor de filtrado de base (BFE) de Windows no está en ejecución. WinDivert está firmado y funciona con el Arranque seguro (Secure Boot) activado.
@@ -329,11 +353,12 @@ En `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 
 ## Seguridad y privacidad
 
-- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord durante la prueba automática, el análisis a fondo, la autorreparación y el informe de conexión, el ping a `gateway.discord.gg` mientras la pestaña **Conexión** está abierta, —solo cuando la inicias— la prueba de velocidad con `speed.cloudflare.com` y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones. Durante la prueba de velocidad Cloudflare ve tu dirección IP como cualquier web que visites; los resultados se guardan solo en tu PC.
+- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord mientras mide el método ligero (tras el arranque y cada seis horas aproximadamente) y durante la prueba automática, el análisis a fondo, la autorreparación y el informe de conexión, —solo con **Servidores multimedia cercanos** y además **Cifrar todas las consultas DNS** o **Compartir en red doméstica** activados, y durante el informe de conexión— una comparación de los cuatro proveedores DoH con diez servidores multimedia conocidos cada seis horas aproximadamente, el ping a `gateway.discord.gg` mientras la pestaña **Conexión** está abierta, —solo cuando la inicias— la prueba de velocidad con `speed.cloudflare.com` y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones. Durante la prueba de velocidad Cloudflare ve tu dirección IP como cualquier web que visites; los resultados se guardan solo en tu PC.
+- Cuando se usa **Servidores multimedia cercanos**, los nombres fuera de tu lista pueden preguntarse a otro de los cuatro proveedores DoH en lugar del que elegiste. Desactiva la opción para usar solo tu elección.
 - La función de compartir con la red doméstica está desactivada por defecto. Cuando está activa, solo escucha en direcciones privadas, solo responde a dispositivos de la misma subred local, solo reenvía los dominios de tu lista y la regla del firewall de Windows se limita a la aplicación, a la subred local y a las redes privadas.
 - La aplicación se instala en `Program Files` y sus ajustes se guardan en una carpeta en la que solo pueden escribir los administradores, así que un usuario sin privilegios no puede manipular archivos que se ejecutan como administrador.
 - Cada archivo descargado durante la instalación se verifica: hashes SHA-256 fijos para WinDivert y la firma Authenticode de Microsoft para .NET Framework.
-- De los paquetes salientes, el motor solo captura los indicados arriba. El tráfico entrante se lee de una copia, solo para medir la distancia (TTL) y el estado de las conexiones. La única excepción es la protección contra cortes falsos: se comprueban los paquetes RST que llegan de los puertos 443 y 80, se descartan los falsificados y los demás se entregan sin cambios. Los paquetes entrantes con datos nunca se retienen ni se modifican. El filtro usa `!impostor` para que el motor nunca vuelva a capturar sus propios paquetes.
+- De los paquetes salientes, el motor solo captura los indicados arriba. El tráfico entrante se lee de una copia, solo para medir la distancia (TTL) y el estado de las conexiones. La única excepción es la protección contra cortes falsos: se comprueban los paquetes RST que llegan de los puertos 443 y 80, los falsificados se retienen hasta 1,5 segundos o se descartan, y los demás se entregan sin cambios. Los paquetes entrantes con datos nunca se retienen ni se modifican. El filtro usa `!impostor` para que el motor nunca vuelva a capturar sus propios paquetes.
 - El informe de conexión no contiene la IP local, el nombre del equipo ni el nombre de usuario. Los registros y los nombres de red guardados se quedan en tu PC.
 
 ## Licencia
