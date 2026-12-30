@@ -451,6 +451,7 @@ namespace EclipseConnection
 
         static string Describe(int err, string filter)
         {
+            if ((err == 577 || err == 1275) && DriverPolicy.State() == DriverPolicy.Enforced) return Lang.F("err.policy", err);
             switch (err)
             {
                 case 2: return Lang.T("err.2");
@@ -745,6 +746,11 @@ namespace EclipseConnection
                 ttl = s.FakeTtl;
             }
             bool fooled = ttl > 0 || (s.Fooling & Fool.Standalone) != 0;
+            if (fooled && s.Mask && hostOffset >= 0 && hostLength > 0)
+            {
+                PlanMask(plan, b, p, s, hostOffset, hostLength, ttl, rnd);
+                return plan;
+            }
             List<int[]> parts = Parts(p.DataLen, s, hostOffset, hostLength, decoy.Length);
             byte[] twin = fooled && (s.Mirror || s.Wrap) ? Tls.Mirror(b, p.Data, p.DataLen, hostOffset, hostLength, rnd) : null;
             if (fooled && !s.Wrap)
@@ -767,6 +773,29 @@ namespace EclipseConnection
                 if (wrap) plan.Add(Fake(b, p, twin, offset, length, ttl, s.Fooling));
             }
             return plan;
+        }
+
+        static void PlanMask(List<Outgoing> plan, byte[] b, Pkt p, Strategy s, int hostOffset, int hostLength, int ttl, Random rnd)
+        {
+            byte[] twin = Tls.Mirror(b, p.Data, p.DataLen, hostOffset, hostLength, rnd);
+            int middle = hostOffset + hostLength / 2;
+            int end = hostOffset + hostLength;
+            AddReal(plan, b, p, 0, hostOffset);
+            for (int i = 0; i < s.Repeat; i++) plan.Add(Fake(b, p, twin, hostOffset, hostLength, ttl, s.Fooling));
+            AddReal(plan, b, p, s.Disorder ? middle : hostOffset, s.Disorder ? end : middle);
+            AddReal(plan, b, p, s.Disorder ? hostOffset : middle, s.Disorder ? middle : end);
+            plan.Add(Fake(b, p, twin, hostOffset, hostLength, ttl, s.Fooling));
+            AddReal(plan, b, p, end, p.DataLen);
+        }
+
+        static void AddReal(List<Outgoing> plan, byte[] b, Pkt p, int from, int to)
+        {
+            for (int o = from; o < to; o += MaxSegment)
+            {
+                Outgoing real = new Outgoing();
+                real.Data = Segment(b, p, o, Math.Min(MaxSegment, to - o));
+                plan.Add(real);
+            }
         }
 
         internal static List<int[]> Parts(int dataLen, Strategy s, int hostOffset, int hostLength, int overlap)

@@ -7,7 +7,7 @@ namespace EclipseConnection
 {
     internal static class Program
     {
-        public const string Version = "1.3.1";
+        public const string Version = Release.Version;
         const string MutexName = "Local\\EclipseConnection.Panel";
 
         [STAThread]
@@ -32,7 +32,7 @@ namespace EclipseConnection
             Theme.Init();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            if (Has(args, "--uninstall")) return Uninstaller.Run(Has(args, "--quiet"));
+            if (Has(args, "--uninstall")) return Remover.Start(Has(args, "--quiet"));
             bool created;
             using (Mutex mutex = new Mutex(true, MutexName, out created))
             {

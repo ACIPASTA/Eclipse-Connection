@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using Microsoft.Win32;
 
 namespace EclipseConnection
@@ -10,6 +11,33 @@ namespace EclipseConnection
         Ready,
         Disabled,
         Leaving
+    }
+
+    internal static class DriverPolicy
+    {
+        public const string None = "none";
+        public const string Watching = "watching";
+        public const string Enforced = "enforced";
+        const string AuditFile = "{784C4414-79F4-4C32-A6A5-F0FB42A51D0D}.cip";
+        const string EnforceFile = "{8F9CB695-5D48-48D6-A329-7202B44607E3}.cip";
+
+        public static string Judge(bool audit, bool enforce)
+        {
+            return enforce ? Enforced : audit ? Watching : None;
+        }
+
+        public static string State()
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.SystemDirectory, "CodeIntegrity\\CiPolicies\\Active");
+                return Judge(File.Exists(Path.Combine(dir, AuditFile)), File.Exists(Path.Combine(dir, EnforceFile)));
+            }
+            catch (Exception)
+            {
+                return None;
+            }
+        }
     }
 
     internal static class DriverEntry

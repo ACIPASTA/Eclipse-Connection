@@ -32,19 +32,20 @@ namespace EclipseConnection
         public readonly bool Mirror;
         public readonly bool Overlap;
         public readonly bool Wrap;
+        public readonly bool Mask;
         readonly CustomStrategy custom;
 
         public Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder)
-            : this(id, fooling, fakeTtl, repeat, splits, disorder, false, false, false, null)
+            : this(id, fooling, fakeTtl, repeat, splits, disorder, false, false, false, false, null)
         {
         }
 
-        public Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap)
-            : this(id, fooling, fakeTtl, repeat, splits, disorder, mirror, overlap, wrap, null)
+        public Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap, bool mask = false)
+            : this(id, fooling, fakeTtl, repeat, splits, disorder, mirror, overlap, wrap, mask, null)
         {
         }
 
-        Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap, CustomStrategy custom)
+        Strategy(string id, int fooling, int fakeTtl, int repeat, int[] splits, bool disorder, bool mirror, bool overlap, bool wrap, bool mask, CustomStrategy custom)
         {
             Id = id;
             Fooling = fooling;
@@ -55,6 +56,7 @@ namespace EclipseConnection
             Mirror = mirror;
             Overlap = overlap;
             Wrap = wrap;
+            Mask = mask && !overlap && !wrap;
             this.custom = custom;
         }
 
@@ -76,7 +78,7 @@ namespace EclipseConnection
         public Strategy Under(int hop)
         {
             if (hop <= 0 || custom != null || UsesAutoTtl || FakeTtl <= hop + 1) return this;
-            return new Strategy(Id, Fooling, hop + 1, Repeat, Splits, Disorder, Mirror, Overlap, Wrap, null);
+            return new Strategy(Id, Fooling, hop + 1, Repeat, Splits, Disorder, Mirror, Overlap, Wrap, Mask, null);
         }
 
         public static readonly Strategy Raw = new Strategy("raw", 0, 0, 1, null, false);
@@ -110,13 +112,15 @@ namespace EclipseConnection
             new Strategy("wrap", Fool.AutoTtl, 4, 1, new int[] { SniMiddle }, false, true, false, true),
             new Strategy("md5", Fool.Md5, 0, 2, new int[] { 2, SniMiddle }, true, true, false, false),
             new Strategy("noack", Fool.NoAck, 0, 2, new int[] { 2, SniMiddle }, true, true, false, false),
-            new Strategy("overlap", 0, 0, 1, new int[] { SniMiddle }, false, false, true, false)
+            new Strategy("overlap", 0, 0, 1, new int[] { SniMiddle }, false, false, true, false),
+            new Strategy("mask", Fool.AutoTtl, 4, 1, new int[] { SniMiddle }, false, false, false, false, true),
+            new Strategy("recoil", Fool.AutoTtl, 4, 1, new int[] { SniMiddle }, true, true, false, true)
         };
 
         public static Strategy FromCustom(CustomStrategy c)
         {
             if (c == null) c = new CustomStrategy();
-            return new Strategy("custom", c.Fooling, c.FakeTtl, c.Repeat, ParseSplits(c.Splits), c.Disorder, c.Mirror, c.Overlap, c.Wrap, c);
+            return new Strategy("custom", c.Fooling, c.FakeTtl, c.Repeat, ParseSplits(c.Splits), c.Disorder, c.Mirror, c.Overlap, c.Wrap, c.Mask, c);
         }
 
         public static bool Known(string id)
@@ -232,14 +236,14 @@ namespace EclipseConnection
 
         public static readonly Isp[] All = new Isp[]
         {
-            new Isp("other", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
-            new Isp("ttnet", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
-            new Isp("superonline", "auto", "mirror", "deep", "md5", "ttl3", "wrap", "eclipse", "classic", "split", "disorder", "overlap", "noack"),
-            new Isp("vodafone", "classic", "eclipse", "mirror", "md5", "deep", "auto", "wrap", "split", "disorder", "overlap", "noack", "ttl3"),
-            new Isp("turknet", "eclipse", "split", "mirror", "disorder", "classic", "md5", "wrap", "auto", "overlap", "deep", "noack", "ttl3"),
-            new Isp("kablonet", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "deep", "split", "disorder", "overlap", "noack", "ttl3"),
-            new Isp("reseller", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "ttl3", "deep", "split", "disorder", "overlap", "noack"),
-            new Isp("mobile", "eclipse", "mirror", "deep", "md5", "classic", "auto", "wrap", "split", "disorder", "overlap", "noack", "ttl3")
+            new Isp("other", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "mask", "ttl3", "deep", "recoil", "split", "disorder", "overlap", "noack"),
+            new Isp("ttnet", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "mask", "ttl3", "deep", "recoil", "split", "disorder", "overlap", "noack"),
+            new Isp("superonline", "auto", "mirror", "deep", "md5", "ttl3", "wrap", "mask", "recoil", "eclipse", "classic", "split", "disorder", "overlap", "noack"),
+            new Isp("vodafone", "classic", "eclipse", "mirror", "md5", "deep", "auto", "wrap", "mask", "recoil", "split", "disorder", "overlap", "noack", "ttl3"),
+            new Isp("turknet", "eclipse", "split", "mirror", "disorder", "classic", "md5", "wrap", "mask", "auto", "recoil", "overlap", "deep", "noack", "ttl3"),
+            new Isp("kablonet", "eclipse", "classic", "mirror", "auto", "md5", "wrap", "mask", "deep", "recoil", "split", "disorder", "overlap", "noack", "ttl3"),
+            new Isp("reseller", "classic", "eclipse", "mirror", "auto", "md5", "wrap", "mask", "ttl3", "deep", "recoil", "split", "disorder", "overlap", "noack"),
+            new Isp("mobile", "eclipse", "mirror", "deep", "md5", "classic", "auto", "wrap", "mask", "recoil", "split", "disorder", "overlap", "noack", "ttl3")
         };
 
         public static Isp Find(string id)

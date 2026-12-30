@@ -1,13 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.Globalization;
-
 namespace EclipseConnection
 {
-    internal static class Lang
+    internal static partial class Lang
     {
-        public static readonly string[] Codes = { "en", "tr", "es" };
-
         static readonly string[] Data =
         {
             "st.eclipse",
@@ -106,6 +100,22 @@ namespace EclipseConnection
                 "No fake packet; decoy data overlaps the first piece",
                 "Sahte paket yok; yem veri ilk parçayla örtüşür",
                 "Sin paquete falso; datos señuelo solapan el inicio",
+            "st.mask",
+                "Name Mask",
+                "Ad Maskesi",
+                "Máscara de nombre",
+            "st.mask.d",
+                "Only the site name travels between decoy names",
+                "Yalnızca site adı sahte adların arasında gider",
+                "Solo el nombre del sitio viaja entre nombres falsos",
+            "st.recoil",
+                "Reverse Wrap",
+                "Ters Sarma",
+                "Envoltura inversa",
+            "st.recoil.d",
+                "Wrapped pieces, the second half goes first",
+                "Sarmalı parçalar, ikinci yarı önce gider",
+                "Fragmentos envueltos, la segunda mitad va primero",
             "st.custom",
                 "Custom",
                 "Özel",
@@ -197,6 +207,10 @@ namespace EclipseConnection
                 "sarmalı parçalar",
                 "fragmentos envueltos",
 
+            "custom.mask",
+                "masked name",
+                "maskeli ad",
+                "nombre enmascarado",
             "dns.unfiltered",
                 "{0} (unfiltered)",
                 "{0} (filtresiz)",
@@ -206,14 +220,10 @@ namespace EclipseConnection
                 "Otomatik (Windows)",
                 "Automático (Windows)",
 
-            "err.protected",
-                "For security, this feature only works when the app is installed to Program Files with Kur.bat.",
-                "Güvenlik nedeniyle bu özellik yalnızca Kur.bat ile Program Files klasörüne kurulmuş uygulamada kullanılabilir.",
-                "Por seguridad, esta función solo está disponible si la aplicación se instaló en Archivos de programa con Kur.bat.",
             "err.files",
-                "WinDivert files not found. Run Kur.bat again to repair the installation.",
-                "WinDivert dosyaları bulunamadı. Kur.bat ile kurulumu yeniden çalıştırın.",
-                "No se encontraron los archivos de WinDivert. Ejecute Kur.bat de nuevo para reparar la instalación.",
+                "WinDivert files not found. Run Setup.exe again to repair the installation.",
+                "WinDivert dosyaları bulunamadı. Setup.exe'yi yeniden çalıştırıp onarın.",
+                "No se encontraron los archivos de WinDivert. Ejecute Setup.exe de nuevo para reparar la instalación.",
             "err.dll",
                 "WinDivert.dll could not be loaded (error {0}).",
                 "WinDivert.dll yüklenemedi (hata {0}).",
@@ -258,6 +268,10 @@ namespace EclipseConnection
                 "The driver was blocked by Windows or security software (1275).",
                 "Sürücü Windows veya güvenlik yazılımı tarafından engellendi (1275).",
                 "Windows o un software de seguridad bloqueó el controlador (1275).",
+            "err.policy",
+                "The new Windows driver policy is blocking WinDivert ({0}). See error 1275 in the README.",
+                "Windows'un yeni sürücü politikası WinDivert'i engelliyor ({0}). README'deki 1275 bölümüne bakın.",
+                "La nueva directiva de controladores de Windows bloquea WinDivert ({0}). Vea el error 1275 en el README.",
             "err.1753",
                 "The Base Filtering Engine (BFE) service is not running (1753).",
                 "Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor (1753).",
@@ -266,18 +280,6 @@ namespace EclipseConnection
                 "WinDivert could not be started (error {0}).",
                 "WinDivert başlatılamadı (hata {0}).",
                 "No se pudo iniciar WinDivert (error {0}).",
-            "err.conflict",
-                "{0} is running. Two DPI tools conflict when used together; close it first.",
-                "{0} çalışıyor. İki DPI aracı aynı anda çakışır; önce onu kapatın.",
-                "{0} se está ejecutando. Dos herramientas DPI entran en conflicto si se usan a la vez; ciérrela primero.",
-            "err.task",
-                "The startup task could not be created: {0}",
-                "Başlangıç görevi oluşturulamadı: {0}",
-                "No se pudo crear la tarea de inicio: {0}",
-            "err.service",
-                "The service could not be created: {0}",
-                "Servis oluşturulamadı: {0}",
-                "No se pudo crear el servicio: {0}",
             "err.save",
                 "Settings could not be saved: {0}",
                 "Ayarlar kaydedilemedi: {0}",
@@ -287,23 +289,6 @@ namespace EclipseConnection
                 "Protection turns on by itself once you close it.",
                 "Kapattığınızda koruma kendiliğinden açılır.",
                 "La protección se activará sola cuando lo cierre.",
-            "svc.description",
-                "Local DPI bypass engine for selected applications",
-                "Seçili uygulamalar için yerel DPI atlatma motoru",
-                "Motor local de evasión de DPI para las aplicaciones seleccionadas",
-            "task.description",
-                "Starts the Eclipse Connection panel in the tray at sign-in.",
-                "Eclipse Connection paneli oturum açılışında tepside başlatır.",
-                "Inicia el panel de Eclipse Connection en la bandeja al iniciar sesión.",
-            "uninst.ask",
-                "Remove Eclipse Connection from this computer?\n\nThe service, startup task, firewall rule, shortcuts and settings will be deleted.",
-                "Eclipse Connection bilgisayardan kaldırılsın mı?\n\nServis, başlangıç görevi, güvenlik duvarı kuralı, kısayollar ve ayarlar silinecek.",
-                "¿Quitar Eclipse Connection de este equipo?\n\nSe eliminarán el servicio, la tarea de inicio, la regla del firewall, los accesos directos y la configuración.",
-            "uninst.done",
-                "Eclipse Connection has been removed.",
-                "Eclipse Connection kaldırıldı.",
-                "Eclipse Connection se ha desinstalado.",
-
             "log.configread",
                 "Settings file could not be read, using defaults: {0}",
                 "Ayar dosyası okunamadı, varsayılanlar kullanılıyor: {0}",
@@ -424,10 +409,6 @@ namespace EclipseConnection
                 "Protection could not start: {0}",
                 "Koruma açılamadı: {0}",
                 "No se pudo activar la protección: {0}",
-            "log.firewall",
-                "Firewall rule could not be created: {0}",
-                "Güvenlik duvarı kuralı oluşturulamadı: {0}",
-                "No se pudo crear la regla del firewall: {0}",
             "log.lanerror",
                 "Home network sharing: {0}",
                 "Ev ağı paylaşımı: {0}",
@@ -502,9 +483,9 @@ namespace EclipseConnection
                 "Derin tarama çalışan ayar bulamadı. DNS seçimini değiştirip tekrar deneyin veya bağlantı raporu oluşturun.",
                 "El análisis no encontró ningún ajuste que funcione. Cambie el DNS e inténtelo de nuevo o cree un informe de conexión.",
             "scan.ask",
-                "The deep scan tries {0} different settings on your line and compares the ones that work. It takes between 20 seconds and three minutes, and protection is paused meanwhile. The best one replaces your current Custom method. Start?",
-                "Derin tarama, hattınızda {0} farklı ayarı dener ve çalışanları karşılaştırır. 20 saniye ile üç dakika arasında sürer, bu sırada koruma duraklatılır. En iyisi mevcut Özel yönteminizin yerine kaydedilir. Başlatılsın mı?",
-                "El análisis a fondo prueba {0} ajustes distintos en su línea y compara los que funcionan. Tarda entre 20 segundos y tres minutos, y la protección se pausa mientras tanto. El mejor sustituye a su método Personalizado actual. ¿Iniciar?",
+                "The deep scan tries {0} different settings on your line and compares the ones that work. It takes between 20 seconds and four minutes, and protection is paused meanwhile. The best one replaces your current Custom method. Start?",
+                "Derin tarama, hattınızda {0} farklı ayarı dener ve çalışanları karşılaştırır. 20 saniye ile dört dakika arasında sürer, bu sırada koruma duraklatılır. En iyisi mevcut Özel yönteminizin yerine kaydedilir. Başlatılsın mı?",
+                "El análisis a fondo prueba {0} ajustes distintos en su línea y compara los que funcionan. Tarda entre 20 segundos y cuatro minutos, y la protección se pausa mientras tanto. El mejor sustituye a su método Personalizado actual. ¿Iniciar?",
 
             "net.gateway",
                 "Network ({0})",
@@ -1068,6 +1049,10 @@ namespace EclipseConnection
                 "Wrap every piece in decoys",
                 "Her parçayı sahte parçalarla sar",
                 "Envolver cada fragmento con señuelos",
+            "cus.mask",
+                "Hide only the site name between decoys",
+                "Yalnızca site adını sahte adlarla gizle",
+                "Ocultar solo el nombre entre señuelos",
             "cus.overlap",
                 "Sequence overlap (not with reverse order)",
                 "Sıra örtüşmesi (ters sırayla olmaz)",
@@ -1513,6 +1498,22 @@ namespace EclipseConnection
                 "missing",
                 "eksik",
                 "faltan",
+            "rep.policy",
+                "Windows driver policy",
+                "Windows sürücü politikası",
+                "Directiva de controladores",
+            "rep.policy.none",
+                "not present",
+                "yok",
+                "no presente",
+            "rep.policy.watching",
+                "evaluation mode, drivers still load",
+                "değerlendirme kipinde, sürücüler yükleniyor",
+                "modo de evaluación, los controladores se cargan",
+            "rep.policy.enforced",
+                "enforced, older drivers may be blocked",
+                "zorunlu, eski imzalı sürücüler engellenebilir",
+                "aplicada, puede bloquear controladores antiguos",
             "rep.conflicts",
                 "Conflicting tools",
                 "Çakışan araçlar",
@@ -1810,114 +1811,5 @@ namespace EclipseConnection
                 "Metin dosyaları",
                 "Archivos de texto"
         };
-
-        static readonly Dictionary<string, string[]> table = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        static volatile int index;
-        static volatile string current = "en";
-        static volatile CultureInfo culture = CultureInfo.GetCultureInfo("en-US");
-
-        static Lang()
-        {
-            for (int i = 0; i + 3 < Data.Length; i += 4)
-            {
-                table[Data[i]] = new string[] { Data[i + 1], Data[i + 2], Data[i + 3] };
-            }
-            Apply("auto");
-        }
-
-        public static int Count
-        {
-            get { return table.Count; }
-        }
-
-        public static int Entries
-        {
-            get { return Data.Length; }
-        }
-
-        public static IEnumerable<string> Keys
-        {
-            get { return table.Keys; }
-        }
-
-        public static string Current
-        {
-            get { return current; }
-        }
-
-        public static CultureInfo Culture
-        {
-            get { return culture; }
-        }
-
-        public static string Normalize(string value)
-        {
-            string v = (value ?? "").Trim().ToLowerInvariant();
-            return Array.IndexOf(Codes, v) >= 0 ? v : "auto";
-        }
-
-        public static string FromCulture(CultureInfo c)
-        {
-            string two = c != null ? c.TwoLetterISOLanguageName : "";
-            return Array.IndexOf(Codes, two) >= 0 ? two : "en";
-        }
-
-        public static string Resolve(string setting)
-        {
-            string v = Normalize(setting);
-            if (v != "auto") return v;
-            try
-            {
-                return FromCulture(CultureInfo.CurrentUICulture);
-            }
-            catch (Exception)
-            {
-                return "en";
-            }
-        }
-
-        public static void Apply(string setting)
-        {
-            string code = Resolve(setting);
-            culture = CultureInfo.GetCultureInfo(code == "tr" ? "tr-TR" : code == "es" ? "es-ES" : "en-US");
-            index = Array.IndexOf(Codes, code);
-            current = code;
-        }
-
-        public static bool Has(string key)
-        {
-            return key != null && table.ContainsKey(key);
-        }
-
-        public static string In(string code, string key)
-        {
-            string[] v;
-            if (key == null || !table.TryGetValue(key, out v)) return key ?? "";
-            int i = Array.IndexOf(Codes, code);
-            if (i < 0) i = 0;
-            return v[i].Length > 0 ? v[i] : v[0];
-        }
-
-        public static string T(string key)
-        {
-            string[] v;
-            if (key == null || !table.TryGetValue(key, out v)) return key ?? "";
-            int i = index;
-            if (i < 0 || i >= v.Length) i = 0;
-            return v[i].Length > 0 ? v[i] : v[0];
-        }
-
-        public static string F(string key, params object[] args)
-        {
-            string format = T(key);
-            try
-            {
-                return string.Format(CultureInfo.InvariantCulture, format, args);
-            }
-            catch (FormatException)
-            {
-                return format;
-            }
-        }
     }
 }

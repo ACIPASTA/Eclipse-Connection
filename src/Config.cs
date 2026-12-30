@@ -2,153 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Reflection;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
 namespace EclipseConnection
 {
-    internal static class Paths
-    {
-        public static string Data
-        {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Eclipse Connection"); }
-        }
-
-        public static string Config
-        {
-            get { return Path.Combine(Data, "config.ini"); }
-        }
-
-        public static string Status
-        {
-            get { return Path.Combine(Data, "status.ini"); }
-        }
-
-        public static string Exe
-        {
-            get { return Assembly.GetExecutingAssembly().Location; }
-        }
-
-        public static string AppDir
-        {
-            get { return Path.GetDirectoryName(Exe); }
-        }
-
-        public static bool ProtectedLocation
-        {
-            get
-            {
-                string dir = AppDir.TrimEnd('\\') + "\\";
-                Environment.SpecialFolder[] roots = { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86 };
-                foreach (Environment.SpecialFolder f in roots)
-                {
-                    string root = Environment.GetFolderPath(f);
-                    if (root.Length > 0 && dir.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) return true;
-                }
-                return false;
-            }
-        }
-
-        public static void RequireProtectedLocation()
-        {
-            if (!ProtectedLocation)
-            {
-                throw new InvalidOperationException(Lang.T("err.protected"));
-            }
-        }
-
-        static readonly object secureGate = new object();
-        static bool secured;
-
-        public static void EnsureData()
-        {
-            lock (secureGate)
-            {
-                if (secured) return;
-                string dir = Data;
-                if (Directory.Exists(dir) && !Trusted(dir))
-                {
-                    Directory.Move(dir, dir + " (untrusted " + DateTime.Now.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture) + ")");
-                }
-                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir, Secure());
-                secured = true;
-            }
-        }
-
-        public static bool DataTrusted()
-        {
-            return Directory.Exists(Data) && Trusted(Data);
-        }
-
-        static DirectorySecurity Secure()
-        {
-            SecurityIdentifier admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-            InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
-            DirectorySecurity ds = new DirectorySecurity();
-            ds.SetOwner(admins);
-            ds.SetAccessRuleProtection(true, false);
-            ds.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-            ds.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-            ds.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.ReadAndExecute, inherit, PropagationFlags.None, AccessControlType.Allow));
-            return ds;
-        }
-
-        static bool Privileged(SecurityIdentifier sid)
-        {
-            return sid != null && (sid.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || sid.IsWellKnown(WellKnownSidType.LocalSystemSid));
-        }
-
-        static bool Trusted(string dir)
-        {
-            const FileSystemRights write = FileSystemRights.WriteData | FileSystemRights.AppendData | FileSystemRights.WriteExtendedAttributes
-                | FileSystemRights.WriteAttributes | FileSystemRights.DeleteSubdirectoriesAndFiles | FileSystemRights.Delete
-                | FileSystemRights.ChangePermissions | FileSystemRights.TakeOwnership;
-            try
-            {
-                DirectoryInfo info = new DirectoryInfo(dir);
-                if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
-                DirectorySecurity ds = info.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
-                if (!Privileged(ds.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier)) return false;
-                foreach (FileSystemAccessRule rule in ds.GetAccessRules(true, true, typeof(SecurityIdentifier)))
-                {
-                    if (rule.AccessControlType != AccessControlType.Allow) continue;
-                    SecurityIdentifier sid = rule.IdentityReference as SecurityIdentifier;
-                    if (sid == null) return false;
-                    if (Privileged(sid) || sid.IsWellKnown(WellKnownSidType.CreatorOwnerSid)) continue;
-                    if ((rule.FileSystemRights & write) != 0 || ((int)rule.FileSystemRights & 0x50000000) != 0) return false;
-                }
-                return true;
-            }
-            catch (Exception)
-            {
-                return false;
-            }
-        }
-
-        public static void WriteAtomic(string path, string text)
-        {
-            EnsureData();
-            string tmp = path + ".tmp";
-            File.WriteAllText(tmp, text, new UTF8Encoding(false));
-            if (File.Exists(path)) File.Replace(tmp, path, null);
-            else File.Move(tmp, path);
-        }
-
-        public static DateTime Stamp(string path)
-        {
-            try
-            {
-                return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
-            }
-            catch (Exception)
-            {
-                return DateTime.MinValue;
-            }
-        }
-    }
-
     internal sealed class ConfigLock : IDisposable
     {
         const string Name = "Global\\EclipseConnection.Config";
@@ -217,7 +76,8 @@ namespace EclipseConnection
             t.Processes.AddRange(new string[]
             {
                 "Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe", "DiscordDevelopment.exe",
-                "Discord\\Update.exe", "DiscordPTB\\Update.exe", "DiscordCanary\\Update.exe"
+                "Discord\\Update.exe", "DiscordPTB\\Update.exe", "DiscordCanary\\Update.exe", "discord_media.exe",
+                "AppData\\Local\\Discord\\", "AppData\\Local\\DiscordPTB\\", "AppData\\Local\\DiscordCanary\\", "AppData\\Local\\DiscordDevelopment\\"
             });
             t.Domains.AddRange(new string[]
             {
@@ -229,6 +89,23 @@ namespace EclipseConnection
                 "discord-attachments-uploads-prd.storage.googleapis.com"
             });
             return t;
+        }
+
+        static void Merge(List<string> list, List<string> wanted)
+        {
+            foreach (string item in wanted)
+            {
+                string value = item;
+                if (!list.Exists(delegate(string x) { return string.Equals(x, value, StringComparison.OrdinalIgnoreCase); })) list.Add(value);
+            }
+        }
+
+        public void Refresh()
+        {
+            if (!BuiltIn) return;
+            TargetApp fresh = Discord();
+            Merge(Processes, fresh.Processes);
+            Merge(Domains, fresh.Domains);
         }
 
         public static TargetApp Roblox()
@@ -255,6 +132,7 @@ namespace EclipseConnection
         public bool Mirror;
         public bool Overlap;
         public bool Wrap;
+        public bool Mask;
 
         public string Describe()
         {
@@ -272,6 +150,7 @@ namespace EclipseConnection
             if (Overlap) parts.Add(Lang.T("custom.overlap"));
             else if (Disorder) parts.Add(Lang.T("custom.disorder"));
             if (Wrap) parts.Add(Lang.T("custom.wrap"));
+            else if (Mask) parts.Add(Lang.T("custom.mask"));
             return string.Join(", ", parts.ToArray());
         }
     }
@@ -635,6 +514,7 @@ namespace EclipseConnection
                     case "custom.mirror": c.Custom.Mirror = Flag(v); break;
                     case "custom.overlap": c.Custom.Overlap = Flag(v); break;
                     case "custom.wrap": c.Custom.Wrap = Flag(v); break;
+                    case "custom.mask": c.Custom.Mask = Flag(v); break;
                     case "speed":
                         SpeedRecord speed = SpeedRecord.Unpack(v);
                         if (speed != null && c.Speeds.Count < SpeedRecord.Keep) c.Speeds.Add(speed);
@@ -662,6 +542,7 @@ namespace EclipseConnection
             foreach (TargetApp t in c.Targets)
             {
                 if (t.BuiltIn) sawDiscord = true;
+                t.Refresh();
             }
             if (!sawDiscord) c.Targets.Insert(0, TargetApp.Discord());
             return c;
@@ -704,6 +585,7 @@ namespace EclipseConnection
             sb.Append("custom.mirror=").Append(Custom.Mirror ? 1 : 0).Append('\n');
             sb.Append("custom.overlap=").Append(Custom.Overlap ? 1 : 0).Append('\n');
             sb.Append("custom.wrap=").Append(Custom.Wrap ? 1 : 0).Append('\n');
+            sb.Append("custom.mask=").Append(Custom.Mask ? 1 : 0).Append('\n');
             foreach (SpeedRecord r in Speeds) sb.Append("speed=").Append(r.Pack()).Append('\n');
             foreach (TestRecord r in Tests)
             {

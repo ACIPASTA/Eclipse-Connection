@@ -65,52 +65,6 @@ namespace EclipseConnection
         }
     }
 
-    internal static class Firewall
-    {
-        const string RuleName = "Eclipse Connection LAN";
-
-        public static void Ensure()
-        {
-            string output;
-            string exe = Paths.Exe;
-            if (Shell.Run("netsh.exe", "advfirewall firewall show rule name=\"" + RuleName + "\" verbose", out output) == 0 && Count(output, exe) >= 3) return;
-            Remove();
-            Add("UDP", "53", exe);
-            Add("TCP", "53", exe);
-            Add("TCP", "443", exe);
-        }
-
-        static int Count(string text, string part)
-        {
-            int n = 0;
-            int i = 0;
-            while ((i = text.IndexOf(part, i, StringComparison.OrdinalIgnoreCase)) >= 0)
-            {
-                n++;
-                i += part.Length;
-            }
-            return n;
-        }
-
-        static void Add(string protocol, string port, string exe)
-        {
-            string output;
-            int rc = Shell.Run("netsh.exe", "advfirewall firewall add rule name=\"" + RuleName + "\" dir=in action=allow protocol=" + protocol +
-                " localport=" + port + " remoteip=localsubnet profile=private,domain program=\"" + exe + "\" enable=yes", out output);
-            if (rc != 0) Log.Write(Lang.F("log.firewall", output));
-        }
-
-        public static bool Present()
-        {
-            return Shell.Run("netsh.exe", "advfirewall firewall show rule name=\"" + RuleName + "\"") == 0;
-        }
-
-        public static void Remove()
-        {
-            Shell.Run("netsh.exe", "advfirewall firewall delete rule name=\"" + RuleName + "\"");
-        }
-    }
-
     internal sealed class LanShare : IDisposable
     {
         const int MaxSessions = 256;

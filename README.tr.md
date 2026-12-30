@@ -29,7 +29,7 @@
 - **Kendi kendini onarır.** Bağlantılar başarısız olmaya başlarsa çalışan yöntemi kendisi bulur ve kullandığın her ağ için en iyisini hatırlar.
 - **Diğer sitelere nazik davranır.** Listeye bir tarayıcı eklersen tam yöntem yalnızca gereken sitelere uygulanır. Diğer siteler, kendi hattında ölçülen hafif bir yöntemle açılır; tasarımları, fotoğrafları ve videoları yüklenmeye devam eder.
 - **Evinle paylaşır.** Ev ağındaki telefon, tablet ve diğer cihazlar Discord'a bilgisayarın üzerinden erişebilir; bilgisayar Ethernet kablosuyla bağlı, Wi-Fi'ı olmayan bir masaüstü olsa bile.
-- **Tek tıkla kurulur.** `Kur.bat` eksik .NET Framework'ü ve WinDivert sürücüsünü indirir, doğrular ve kurar.
+- **Tek dosyayla kurulur.** Setup programını indirip çalıştırman yeterli, WinDivert sürücüsü içindedir. Yeni sürümün Setup'ı eski sürümü kendisi kaldırır, ayarlarını korur ve yenisini kurar.
 - **Tamamen açık kaynaktır.** Kod MIT lisanslıdır, harici kütüphane kullanılmaz.
 
 ## Özellikler
@@ -37,9 +37,9 @@
 | Özellik | Açıklama |
 |---|---|
 | Sade panel | Tek güç düğmesi, sağlayıcı seçimi, etkin yöntem kartı ve otomatik test aynı ekranda |
-| 12 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları, sıra, kopya istek, sarma ve sıra örtüşmesi elle ayarlanabilir |
+| 14 hazır yöntem + özel yöntem | Sahte paket türü, TTL, tekrar sayısı, bölme noktaları, sıra, kopya istek, sarma, ad maskeleme ve sıra örtüşmesi elle ayarlanabilir |
 | Otomatik test | Discord sunucularına gerçek TLS bağlantısı kurarak her yöntemi ölçer, en iyisini **EN İYİ** etiketiyle öne çıkarır ve seçer |
-| Derin tarama | Hazır yöntemler yetmezse 60'tan fazla ayar birleşimini hattında dener, çalışanları karşılaştırır ve en iyisini özel yöntem olarak kaydeder |
+| Derin tarama | Hazır yöntemler yetmezse 78 ayar birleşimini hattında dener, çalışanları karşılaştırır ve en iyisini özel yöntem olarak kaydeder |
 | Sahte kesinti koruması | Ağın araya soktuğu sahte bağlantı kesme (RST) paketlerini tanır, gerçek sunucu yanıt verene kadar bekletir |
 | Hız testi | İndirme, yükleme, ping ve dalgalanma ölçümü. Son 10 sonuç saklanır, koruma açık ve kapalıyken fark tek tıkla karşılaştırılır |
 | Canlı Discord gecikmesi | Bağlantı sekmesinde Discord'a olan ping, dalgalanma ve kayıp küçük bir grafikle gösterilir |
@@ -50,7 +50,7 @@
 | Bağlantı raporu | DNS'i, engelin türünü (DNS, SNI veya IP), sunucu mesafesini ve tüm yöntemleri tanılar, sonucu sade bir dille açıklar |
 | Diller | İngilizce, Türkçe ve İspanyolca. Windows diline göre kendiliğinden seçilir, ayarlardan değiştirilebilir |
 | Güncelleme denetimi | Varsayılan olarak elle. İsteğe bağlı günlük denetim yeni sürüm çıktığında haber verir |
-| Program listesi | Discord (Stable, PTB, Canary ve güncelleyicisi) hazır gelir. Roblox tek tıkla eklenir. İstediğin `.exe` dosyasını alan adlarıyla birlikte ekleyebilirsin |
+| Program listesi | Discord (Stable, PTB, Canary, güncelleyicisi ve ses motoruyla birlikte) hazır gelir. Roblox tek tıkla eklenir. İstediğin `.exe` dosyasını alan adlarıyla birlikte ekleyebilirsin |
 | Güvenli DNS (DoH) | Hedef alan adları Cloudflare, Google, AdGuard veya OpenDNS üzerinden şifreli çözülür, operatör DNS'inin yanlış yanıtları devre dışı kalır. Bir sağlayıcı yanıt vermezse yaklaşık yarım saniyede diğeri devralır |
 | Yakın medya sunucuları | Tüm DNS sorguları şifrelenirken ya da ev ağıyla paylaşılırken, listende olmayan adlar en yakın fotoğraf ve video sunucularını bulan sağlayıcıya sorulur |
 | QUIC engelleme | Hedef alan adlarında ve Discord'da QUIC anında reddedilir, programlar beklemeden kararlı TCP bağlantısına geçer. Listedeki tarayıcının açtığı diğer siteler QUIC kullanmaya devam eder |
@@ -100,7 +100,7 @@ Büyük siteler fotoğraf ve videolarını dünyanın dört bir yanındaki sunuc
 
 ### Derin tarama
 
-**Yöntemler → Derin tarama**, hazır yöntemlerin çalışmadığı ya da daha iyisini aradığın durumlar içindir. Farklı TTL değerleri, sahte paket türleri, bölme noktaları ve sıraları birleştirip 60'tan fazla ayarı Discord sunucularına karşı tek tek dener. Çalışanların en iyi sekizi üçer tur daha ölçülür; sınırda çalışan ayarlar yerine güvenli payı olanlar tercih edilir. Kazanan **Özel** yönteme kaydedilir ve seçilir. Tarama sırasında koruma duraklatılır, istediğin an **Durdur** ile kesebilirsin. Durdurursan mevcut yöntemin değişmez.
+**Yöntemler → Derin tarama**, hazır yöntemlerin çalışmadığı ya da daha iyisini aradığın durumlar içindir. Farklı TTL değerleri, sahte paket türleri, bölme noktaları ve sıraları birleştirip 78 ayarı Discord sunucularına karşı tek tek dener. Çalışanların en iyi sekizi üçer tur daha ölçülür; sınırda çalışan ayarlar yerine güvenli payı olanlar tercih edilir. Kazanan **Özel** yönteme kaydedilir ve seçilir. Tarama sırasında koruma duraklatılır, istediğin an **Durdur** ile kesebilirsin. Durdurursan mevcut yöntemin değişmez.
 
 ### Sahte kesinti koruması
 
@@ -164,10 +164,12 @@ Sonunda sade bir özet verir. Rapor kişisel veri içermez (yerel IP, bilgisayar
 | **Ters Sıra** | Sahte paket yok, çoklu bölme ve ters sıra | `--reverse-frag` |
 | **Ayna Kimlik** | Gerçek isteğin rastgele adlı kopyası sahte paket olur, uzaklığa göre TTL, çoklu bölme ve ters sıra | zapret `fake` + `--dpi-desync-fake-tls-mod` |
 | **Sarmalı Bölme** | Gerçek isteğin her parçası iki sahte parçanın arasında gönderilir | zapret `fakedsplit` |
+| **Ad Maskesi** | Yalnızca site adı gizlenir: ad, yanlış ad taşıyan sahte paketlerin arasında iki yarım hâlinde gider, isteğin geri kalanı bütün kalır | zapret `hostfakesplit` |
+| **Ters Sarma** | Gerçek isteğin parçaları, ondan kopyalanan sahte parçaların arasında gider ve ikinci yarı önce gönderilir | zapret `fakeddisorder` |
 | **İmzalı Yem** | TCP MD5 imzası taşıyan sahte paket; sunucu imzayı beklemediği için yok sayar, uzaklıktan bağımsızdır | zapret `--dpi-desync-fooling=md5sig` |
 | **Sessiz Yem** | ACK bayrağı olmayan sahte paket; sunucu yok sayar, uzaklıktan bağımsızdır | zapret `--dpi-desync-fooling=datanoack` |
 | **Örtüşen Sıra** | Ayrı sahte paket yok; ilk parçanın önüne, sunucunun kırpıp attığı yem veri eklenir | zapret `--dpi-desync-split-seqovl` |
-| **Özel** | Tüm ayarlar elle: sahte paket türü, TTL (1–20), tekrar (1–5), bölme noktaları (`2,sni` gibi), ters sıra, kopya istek, sarma, sıra örtüşmesi | — |
+| **Özel** | Tüm ayarlar elle: sahte paket türü, TTL (1–20), tekrar (1–5), bölme noktaları (`2,sni` gibi), ters sıra, kopya istek, sarma, ad maskeleme, sıra örtüşmesi | — |
 
 Özel yöntemde bölme noktası olarak bayt sırası (`1`–`1400`), `host` (sunucu adının başı), `sni` (ortası) ve `end` (sonu) kullanılabilir.
 
@@ -187,34 +189,43 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 | Mobil hat veya modem | Eclipse Uyarlamalı → Ayna Kimlik → Derin Karıştırma → İmzalı Yem |
 
 > Geliştirme sırasında Türkiye'deki bir ev hattında yapılan ölçümde, DPI cihazının SNI'de `discord.com` görünce 10–15 ms içinde bağlantıyı sıfırladığı, TTL değeri 3 ile 8 arasındaki ve MD5 imzalı sahte paketlerin bunu aştığı görüldü: Eclipse Uyarlamalı, Klasik TTL 5, Otomatik TTL, Kısa TTL 3, Ayna Kimlik, Sarmalı Bölme ve İmzalı Yem 36 denemenin 36'sında bağlandı. Tek başına bölme, ters sıra veya sıra örtüşmesi ile bozuk sağlama toplamlı ve ACK'siz sahte paketler o hatta aşamadı; diğer operatörler farklı cihazlar kullandığı için bunlar da listede yer alır. Bu sıralar o ölçüm ve topluluk deneyimlerinden derlenmiş başlangıç noktalarıdır. Operatörler DPI ayarlarını sık değiştirir ve aynı operatörde bile bölgeye göre fark olabilir. Kesin sonuç için panelde **En iyi yöntemi otomatik bul** düğmesine bas. Test, bağlantında çalışan yöntemler arasından listede en önde olanı seçer ve sonuçları **Yöntemler** sekmesinde milisaniye olarak gösterir.
+>
+> **Ad Maskesi** ve **Ters Sarma** 1.4.0 ile geldi. Sanal bir ağda altı tür filtreyi aştılar ama henüz gerçek bir hatta ölçülmediler; bu yüzden her sırada kendini kanıtlamış yöntemlerden sonra gelirler.
 
 ## Kurulum
 
 **Gereksinimler:** Windows 10 veya 11 (64 ya da 32 bit), yönetici hesabı. ARM64 işlemcili cihazlar WinDivert desteklemediği için çalışmaz.
 
-### Hazır paketle (önerilen)
+### Setup ile (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-1.3.1.zip` dosyasını indir ve bir klasöre çıkar.
-2. `Kur.bat` dosyasına çift tıkla ve yönetici iznini onayla.
-3. Panel açılınca güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
+1. [Releases](../../releases) sayfasından `EclipseConnection-Setup-1.4.0.exe` dosyasını indir ve çalıştır.
+2. Yönetici iznini onayla ve **Kur**'a bas.
+3. **Aç**'a, ardından güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
-Önceki sürümden güncelleme: yeni `Kur.bat` dosyasını çalıştırman yeterli. Ayarların, programların ve servis modun korunur.
+Setup ücretli bir sertifikayla imzalı olmadığı için Windows "Windows kişisel bilgisayarınızı korudu" uyarısı gösterebilir. Dosyanın SHA-256 özetini sürüm sayfasındakiyle karşılaştır, ardından **Ek bilgi → Yine de çalıştır**'ı seç.
+
+### Güncelleme
+
+Yeni sürümün Setup dosyasını indirip çalıştır. Kurulu sürümü kendisi tanır, durdurur, dosyalarını kaldırır ve yenisini kurar. Ayarların, programların, ağ profillerin, servis modun ve başlangıç seçeneğin korunur; servis ve panel yeniden başlatılır. `Kur.bat` ile kurulmuş sürümlerde (1.3.1 ve öncesi) de böyle çalışır.
+
+Yolda bir şey ters giderse, örneğin bir dosya kilitliyse, eski sürüm geri konur ve yeniden başlatılır.
+
+Zaten kurulu olan sürümün Setup'ını çalıştırmak dosyalarını onarır. Daha eski bir Setup, yeni sürümün yerine geçmeden önce sorar.
+
+### Setup ne yapar?
+
+1. Yönetici izni ister ve işlemci mimarisini denetler (x64 ve x86 desteklenir).
+2. .NET Framework 4.7.2 veya üstü yoksa Microsoft'tan .NET Framework 4.8'i indirir, Microsoft imzasını doğrular ve sessizce kurar. Setup yalnızca bu durumda internete bağlanır.
+3. Uygulamayı ve WinDivert 2.2.2'yi açar, her dosyanın SHA-256 özetini Setup hazırlanırken sabitlenen değerle karşılaştırır. Eşleşmezse hiçbir şeye dokunmadan durur.
+4. Uygulamayı `C:\Program Files\Eclipse Connection` klasörüne kurar, kısayolları oluşturur ve kaldırıcısıyla birlikte **Yüklü uygulamalar** listesine ekler.
+
+Setup ve kaldırıcı, uygulamada seçili dili kullanır; ilk kurulumda Windows dilini alır (İngilizce, Türkçe veya İspanyolca). Yapılanlar ayar klasöründeki `setup.log` dosyasına yazılır.
+
+Sessiz kurulum için Setup'ı `/quiet` ile çalıştır. Çıkış kodu başarıda `0`, .NET Framework güncellemesinin bitmesi için yeniden başlatma gerekiyorsa `2`, hatada `1` olur.
 
 ### Kaynak koddan
 
-Depoyu **Code → Download ZIP** ile indirip çıkar ya da `git clone` ile klonla, ardından `Kur.bat` dosyasını çalıştır. Hazır derleme bulunmadığında uygulama kurulum sırasında kaynak koddan derlenir. Derleyici .NET Framework ile birlikte gelir, Visual Studio ya da başka bir araç gerekmez.
-
-### Kur.bat ne yapar?
-
-1. Yönetici izni ister.
-2. İşlemci mimarisini denetler (x64 ve x86 desteklenir).
-3. .NET Framework 4.7.2 veya üstü yoksa Microsoft'tan .NET Framework 4.8'i indirir, Microsoft imzasını doğrular ve sessizce kurar.
-4. WinDivert 2.2.2'yi resmi GitHub sürümünden indirir ve arşivin ve her dosyanın SHA-256 özetini koddaki sabit değerlerle karşılaştırır. Eşleşmezse kurulumu durdurur.
-5. Hazır derleme yoksa uygulamayı kaynak koddan derler.
-6. Uygulamayı `C:\Program Files\Eclipse Connection` klasörüne kurar, Başlat menüsü ve masaüstü kısayolu oluşturur, **Uygulamalar ve özellikler** listesine ekler.
-7. Daha önce kurulmuş bir sürüm varsa durdurur, günceller ve servisini yeniden başlatır. Ayarların korunur.
-
-Kurulum mesajları Windows diline göre (İngilizce, Türkçe veya İspanyolca) gösterilir.
+Depoyu **Code → Download ZIP** ile indirip çıkar ya da `git clone` ile klonla, `build.bat` dosyasını, ardından `build\EclipseConnection-Setup.exe` dosyasını çalıştır. Derleyici .NET Framework ile birlikte gelir, Visual Studio ya da başka bir araç gerekmez.
 
 ## Kullanım
 
@@ -245,7 +256,7 @@ Güncelleme denetimi **varsayılan olarak kapalıdır**: sen izin vermedikçe uy
 - **Ayarlar → Güncellemeler → Denetle** önce onay ister, ardından `api.github.com` adresine bir kez bağlanır ve daha yeni bir sürüm olup olmadığını söyler.
 - **Güncellemeleri otomatik denetle** aynı işi günde en fazla bir kez yapar. Yeni sürüm çıktığında panel ve tepsi bildirimi *"Uygulamanın yeni bir sürümü var. En iyi deneyim için lütfen güncelleyin."* der. Tıklayınca sürüm sayfası tarayıcında açılır.
 
-İstek, User-Agent içinde yalnızca uygulama sürümünü taşır. Güncellemeler hiçbir zaman kendiliğinden indirilmez veya kurulmaz.
+İstek, User-Agent içinde yalnızca uygulama sürümünü taşır. Güncellemeler hiçbir zaman kendiliğinden indirilmez veya kurulmaz: güncellemek için yeni Setup'ı indirip çalıştır.
 
 ### Dil
 
@@ -260,17 +271,16 @@ Dil Windows'tan alınır: Windows Türkçe veya İspanyolca ise o dil kullanıl�
 | Parametre | Açıklama |
 |---|---|
 | `--autostart` | Oturum açılışında kullanılır, **Tepside sessiz başlat** açıksa paneli göstermez |
-| `--uninstall` | Uygulamayı onay sorarak kaldırır, `--quiet` ile birlikte sessiz kaldırır |
+| `--uninstall` | Kaldırıcıyı açar, `--quiet` ile birlikte sessiz kaldırır |
 | `--service` | Windows servisi tarafından kullanılır, elle çalıştırılmaz |
 
 ## Kaldırma
 
-Aşağıdakilerden biri yeterlidir:
+**Ayarlar → Uygulamalar → Yüklü uygulamalar** listesinden **Eclipse Connection**'ı kaldır ya da `C:\Program Files\Eclipse Connection` klasöründeki `Uninstaller.exe` dosyasını çalıştır.
 
-- Paketteki `Kaldir.bat` dosyasını çalıştır.
-- **Ayarlar → Uygulamalar → Yüklü uygulamalar** listesinden **Eclipse Connection**'ı kaldır.
+Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kısayolları, program dosyalarını ve WinDivert sürücü kaydını siler. **Ayarlarımı sakla** seçeneğini açmazsan ayarların da silinir. Program klasörüne kendin koyduğun dosyalara dokunulmaz.
 
-Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kısayolları, ayarları ve program klasörünü siler. WinDivert sürücüsü de durdurulur.
+`Uninstaller.exe --quiet` ayarlar dahil her şeyi sormadan kaldırır.
 
 ## Kaynaktan derleme
 
@@ -279,21 +289,23 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 .\build.bat -Package
 ```
 
-- Çıktı `build\` klasörüne yazılır. WinDivert dosyaları doğrulanarak `build\x64` ve `build\x86` klasörlerine konur.
+- Çıktı `build\` klasörüne yazılır: uygulama, `Uninstaller.exe` ve bu ikisini içeren `EclipseConnection-Setup.exe`. WinDivert 2.2.2 resmi GitHub sürümünden indirilir, `scripts/windivert.ps1` içindeki sabit SHA-256 değerleriyle karşılaştırılır ve `build\x64` ile `build\x86` klasörlerine konur.
+- Sürüm numarası yalnızca `src/Version.cs` dosyasında yazar.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-1.3.1.zip` paketini üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-Setup-1.4.0.exe` dosyasını üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.3.1` gibi) gönderildiğinde paket GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.4.0` gibi) gönderildiğinde Setup, GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
 ```
 assets/            Simge ve logo
-scripts/           Derleme ve kurulum betikleri (lang.ps1 kurulum metinlerini içerir)
+scripts/           Derleme betikleri
+setup/             Setup ve kaldırıcı: pencereler, geri alınabilen dosya değişimi, metinler
 src/Engine.cs      Paket motoru: bölme, sahte paket, DNS, QUIC, sahte RST koruması
 src/Flows.cs       Açık el sıkışmalar, yeniden denemeler ve sağlık izleme
 src/Sites.cs       Hangi siteye nasıl davranılacağını hatırlar
-src/Driver.cs      Takılı kalan WinDivert sürücü kaydını onarır
+src/Driver.cs      Takılı kalan WinDivert sürücü kaydını onarır, Windows sürücü politikasını okur
 src/Host.cs        Motoru kendini onarma, ağ profilleri ve paylaşımla çalıştırır
 src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
 src/Prober.cs      Otomatik test ve derin tarama
@@ -301,7 +313,7 @@ src/SpeedTest.cs   İnternet hız testi
 src/Latency.cs     Canlı Discord gecikmesi
 src/Report.cs      Bağlantı raporu
 src/Network.cs     Ağ tanıma ve ağa göre profiller
-src/Lan.cs         Ev ağı paylaşımı: DNS sunucusu, SNI aktarıcı, güvenlik duvarı kuralı
+src/Lan.cs         Ev ağı paylaşımı: DNS sunucusu ve SNI aktarıcı
 src/Updater.cs     Güncelleme denetimi
 src/Lang.cs        İngilizce, Türkçe ve İspanyolca metinler
 src/Doh.cs         DNS-over-HTTPS istemcisi
@@ -311,28 +323,32 @@ src/Quic.cs        QUIC başlangıç paketlerindeki sunucu adını okur
 src/Owners.cs      Bağlantının hangi programa ait olduğunu bulma
 src/Tls.cs         TLS ClientHello ve HTTP ayrıştırma, sahte istekler
 src/Packet.cs      IPv4/IPv6, TCP ve UDP başlıkları
-src/Native.cs      WinDivert ve Windows API tanımları
+src/Divert.cs      WinDivert tanımları
+src/Native.cs      Windows API tanımları
+src/Paths.cs       Program ve ayar klasörleri, bunların korunması
+src/Version.cs     Uygulama, Setup ve kaldırıcının ortak sürüm numarası
 src/ServiceHost.cs Windows servisi
-src/SystemTools.cs Başlangıç görevi, servis kurulumu, kaldırıcı
+src/SystemTools.cs Başlangıç görevi, servis kurulumu, güvenlik duvarı kuralı
 src/Ui/            Panel, tepsi simgesi ve iletişim kutuları
-Kur.bat            Tek tıkla kurulum
-Kaldir.bat         Kaldırma
 build.bat          Derleme
 ```
 
 ## Sık sorulan sorular
 
-**Antivirüs uyarı veriyor.**
-WinDivert, ağ paketlerini yakalayıp değiştirebilen bir sürücü olduğu için bazı antivirüsler onu "RiskTool" ya da "HackTool" olarak işaretler. Kurulan WinDivert dosyaları resmi sürümle birebir aynıdır ve SHA-256 ile doğrulanır. Uygulamayı kaynak koddan kendin de derleyebilirsin.
+**Antivirüs veya SmartScreen uyarı veriyor.**
+SmartScreen, ücretli imza sertifikası olmayan her programda uyarır; [Kurulum](#kurulum) bölümüne bak. WinDivert, ağ paketlerini yakalayıp değiştirebilen bir sürücü olduğu için bazı antivirüsler onu "RiskTool" ya da "HackTool" olarak işaretler. Microsoft Defender'ın resmi WinDivert arşivini `Malgent` diye işaretlediği de oldu ([WinDivert 411 numaralı bildirim](https://github.com/basil00/WinDivert/issues/411)). Kurulan WinDivert dosyaları resmi sürümle birebir aynıdır ve SHA-256 ile doğrulanır. Uygulamayı kaynak koddan kendin de derleyebilirsin.
 
 **GoodbyeDPI, zapret veya benzeri bir araçla birlikte çalışır mı?**
-Aynı anda çalıştırma. İki araç aynı paketleri değiştirmeye çalışır ve bağlantı bozulur. Eclipse Connection, `goodbyedpi.exe` ya da `winws.exe` (zapret) çalışırken korumayı açmaz ve panelde uyarı gösterir. Servis modunda diğer araç kapatıldığında koruma bir dakika içinde kendiliğinden açılır. GoodbyeDPI'ı servis olarak kurduysan önce kendi kaldırma betiğiyle servisini kaldır. Diğer aracın bıraktığı WinDivert 2.x sürücüsü sorun çıkarmaz. Eski bir 1.x sürücü bellekte kaldıysa uygulama onu durdurup yeniden dener, bu da olmazsa panel `654` hatası gösterir ve bilgisayarı yeniden başlatman yeterlidir.
+Aynı anda çalıştırma. İki araç aynı paketleri değiştirmeye çalışır ve bağlantı bozulur. Eclipse Connection, `goodbyedpi.exe`, `winws.exe` ya da `winws2.exe` (zapret) çalışırken korumayı açmaz ve panelde uyarı gösterir. Servis modunda diğer araç kapatıldığında koruma bir dakika içinde kendiliğinden açılır. GoodbyeDPI'ı servis olarak kurduysan önce kendi kaldırma betiğiyle servisini kaldır. Diğer aracın bıraktığı WinDivert 2.x sürücüsü sorun çıkarmaz. Eski bir 1.x sürücü bellekte kaldıysa uygulama onu durdurup yeniden dener, bu da olmazsa panel `654` hatası gösterir ve bilgisayarı yeniden başlatman yeterlidir.
 
 **Ping'i ya da indirme hızını etkiler mi?**
 Hayır. Trafik başka bir sunucuya yönlendirilmez. Yalnızca bağlantı kurulurken gönderilen ilk paket işlenir. Kendin görmek için **Hız → Açık/kapalı karşılaştır** düğmesini kullanabilirsin.
 
 **Discord açılıyor ama sesli sohbete bağlanmıyor.**
-**Ayarlar → Ses bağlantısı koruması**'nı aç.
+Önce 1.4.0 veya üstüne güncelle: yeni Discord sürümleri ses ve görüntüyü ayrı bir programda (`discord_media.exe`) çalıştırıyor ve bu uygulamanın önceki sürümleri onu kapsamıyordu. Yine bağlanmazsa **Ayarlar → Ses bağlantısı koruması**'nı aç.
+
+**Çekirdek düzeyinde hile koruması olan bir oyun açılmıyor ya da çöküyor.**
+Başka bir araçta, Riot Vanguard'ın WinDivert ile çakıştığına dair [tek bir kullanıcı bildirimi](https://github.com/cagritaskn/GoodbyeDPI-Turkey/issues/178) var; burada yeniden üretilmedi. Benzer bir durum yaşarsan oyunu açmadan önce korumayı kapat.
 
 **Telefonum ev ağı paylaşımıyla bağlanamıyor.**
 Uygulamanın bilgisayar adresini yeşil gösterdiğini, Windows'un ağı **Özel** olarak gördüğünü, telefonun DNS'inin tam olarak bu adres olduğunu ve telefonda Özel DNS / VPN'in kapalı olduğunu kontrol et. Bazı modemler Wi-Fi istemcilerini birbirinden yalıtır ("AP isolation" veya "misafir ağı") ya da Wi-Fi ve kablolu cihazları ayrı ağlara koyar; bu durumda paylaşım çalışamaz.
@@ -347,12 +363,14 @@ Evet. Bilgisayar Wi-Fi yayını yapmaz, bunu modem yapar. Bilgisayarı modeme Et
 Varsayılan olarak yalnızca listedeki programlar etkilenir. Listeye tarayıcı eklediysen ya da **Tarayıcılarda da uygula** açıksa 1.3.0 veya üstüne güncelle: önceki sürümler böyle bir tarayıcının açtığı her siteye tam yöntemi uyguluyor ve hepsinde QUIC'i engelliyordu, bazı sunucular da bunu kabul etmiyor. Ardından **Ayarlar → Ağ → Diğer sitelerde hafif yöntem** seçeneğinin açık olduğuna bak. **Tüm DNS sorgularını şifrele** açıksa **Yakın medya sunucuları** da açık kalsın. Tek bir site hâlâ sorun çıkarıyorsa sayfayı bir iki kez yenile; uygulama o siteye davranışını kendiliğinden değiştirir.
 
 **Sürücü yüklenemedi hatası alıyorum.**
-Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1058` sürücünün Windows kaydı devre dışı kalmış, `1275` sürücü bir güvenlik yazılımı tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
+Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulanamadı, `1058` sürücünün Windows kaydı devre dışı kalmış, `1275` sürücü bir güvenlik yazılımı ya da Windows'un yeni sürücü politikası tarafından engellendi, `1753` Windows'un Temel Filtreleme Altyapısı (BFE) hizmeti çalışmıyor demektir. WinDivert imzalıdır ve Güvenli Önyükleme (Secure Boot) açıkken çalışır.
 
 `1058` hatasında 1.3.1 ve üstü, devre dışı kaydı kendisi silip yeniden dener. Hata sürerse GoodbyeDPI, zapret ve benzeri araçları kapatıp **Yeniden başlat**'ı seç (**Kapat** değil: Hızlı Başlatma açıkken Windows eski durumu koruyabilir). Yine gelirse yönetici olarak açılmış bir terminalde `sc.exe delete WinDivert` komutunu çalıştırıp bilgisayarı bir kez daha yeniden başlat. Bu komut yalnızca kaydı siler, uygulama onu yeniden oluşturur.
 
+`1275` hatasında önce antivirüsünün `WinDivert64.sys` dosyasını engelleyip karantinaya almadığına bak. Almadıysa nedeni, Microsoft'un Windows 11'e kademeli olarak getirdiği [sürücü politikası](https://support.microsoft.com/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) olabilir: bu politika yalnızca Microsoft'un kendi programı üzerinden imzalanmış sürücüleri kabul eder, WinDivert 2.2.2 ise eski usulle imzalıdır. Politikanın uygulandığı bilgisayarlarda WinDivert kullanan hiçbir araç başlayamaz ([WinDivert 414 numaralı bildirim](https://github.com/basil00/WinDivert/issues/414)). Windows'ta tek bir sürücü için istisna yoktur ve yeni imzayı taşıyan bir WinDivert sürümü henüz çıkmadı; bu yüzden uygulama bunu kendisi çözemez. Bağlantı raporu, politikanın bilgisayarında kapalı mı, yalnızca izlemede mi, yoksa uygulanıyor mu olduğunu gösterir.
+
 **Ayarlar ve günlükler nerede?**
-`%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`. Bu klasöre yalnızca yöneticiler yazabilir.
+`%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`, `setup.log`. Bu klasöre yalnızca yöneticiler yazabilir.
 
 ## Güvenlik ve gizlilik
 
@@ -360,7 +378,7 @@ Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulan
 - **Yakın medya sunucuları** kullanılırken, listende olmayan adlar seçtiğin sağlayıcı yerine dört DoH sağlayıcısından bir başkasına sorulabilir. Yalnızca kendi seçimini kullanmak istersen bu ayarı kapat.
 - Ev ağı paylaşımı varsayılan olarak kapalıdır. Açıkken yalnızca özel adreslerde dinler, yalnızca aynı yerel alt ağdaki cihazlara yanıt verir, yalnızca listendeki alan adlarını aktarır ve Windows güvenlik duvarı kuralı uygulamayla, yerel alt ağla ve özel ağlarla sınırlıdır.
 - Uygulama `Program Files` altına, ayarlar ise yalnızca yöneticilerin yazabildiği bir klasöre kurulur. Böylece yetkisiz bir kullanıcı yönetici olarak çalışan dosyaları değiştiremez.
-- Kurulumda indirilen her dosya doğrulanır: WinDivert için sabit SHA-256 özetleri, .NET Framework için Microsoft Authenticode imzası.
+- Setup, kurduğu her dosyayı sabit bir SHA-256 değeriyle karşılaştırır, doğrudan `Program Files` içine yazar ve geçici klasörden hiçbir şey çalıştırmaz. .NET Framework'ü indirmesi gerekirse önce Microsoft imzasını doğrular.
 - Paket motoru giden paketlerden yalnızca yukarıda sayılanları yakalar. Gelen trafik, uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur. Tek istisna sahte kesinti korumasıdır: 443 ve 80 numaralı portlardan gelen RST paketleri denetlenir, sahte olanlar en fazla 1,5 saniye bekletilir ya da düşürülür, diğerleri değiştirilmeden iletilir. İçinde veri taşıyan gelen paketler hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
 - Bağlantı raporu yerel IP adresi, bilgisayar adı veya kullanıcı adı içermez. Günlükler ve kayıtlı ağ adları bilgisayarında kalır.
 
@@ -368,7 +386,7 @@ Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulan
 
 Eclipse Connection [MIT Lisansı](LICENSE) ile dağıtılır.
 
-Kurulumda kullanılan [WinDivert](https://github.com/basil00/WinDivert) © basil00, LGPL-3.0 (veya GPL-2.0) lisanslıdır. Değiştirilmeden dağıtılır, lisans metni kurulum klasöründeki `WinDivert-LICENSE.txt` dosyasındadır.
+Setup'ın içinde gelen [WinDivert](https://github.com/basil00/WinDivert) © basil00, LGPL-3.0 (veya GPL-2.0) lisanslıdır. Değiştirilmeden dağıtılır, lisans metni kurulum klasöründeki `WinDivert-LICENSE.txt` dosyasındadır.
 
 ## Teşekkürler
 

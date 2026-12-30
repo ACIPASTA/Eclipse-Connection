@@ -213,7 +213,7 @@ namespace EclipseConnection
             return ips;
         }
 
-        static void Add(List<CustomStrategy> list, int fooling, int ttl, int repeat, string splits, bool disorder, bool mirror, bool overlap, bool wrap)
+        static void Add(List<CustomStrategy> list, int fooling, int ttl, int repeat, string splits, bool disorder, bool mirror, bool overlap, bool wrap, bool mask = false)
         {
             CustomStrategy c = new CustomStrategy();
             c.Fooling = fooling;
@@ -224,6 +224,7 @@ namespace EclipseConnection
             c.Mirror = mirror;
             c.Overlap = overlap;
             c.Wrap = wrap;
+            c.Mask = mask;
             list.Add(c);
         }
 
@@ -242,8 +243,14 @@ namespace EclipseConnection
                 Add(list, kind, 4, 2, "2", true, false, false, false);
                 Add(list, kind, 4, 2, "1,sni", true, true, false, false);
                 Add(list, kind, 4, 1, "sni", false, true, false, true);
+                Add(list, kind, 4, 1, "sni", true, true, false, true);
+                Add(list, kind, 4, 1, "sni", false, false, false, false, true);
             }
-            foreach (int ttl in new int[] { 3, 5, 8 }) Add(list, Fool.Ttl, ttl, 1, "sni", false, true, false, true);
+            foreach (int ttl in new int[] { 3, 5, 8 })
+            {
+                Add(list, Fool.Ttl, ttl, 1, "sni", false, true, false, true);
+                Add(list, Fool.Ttl, ttl, 1, "sni", false, false, false, false, true);
+            }
             foreach (string cut in new string[] { "1", "2", "host", "sni", "end", "" })
             {
                 Add(list, 0, 4, 1, cut, false, false, true, false);

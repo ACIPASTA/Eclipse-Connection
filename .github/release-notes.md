@@ -1,110 +1,83 @@
-## Eclipse Connection 1.3.1
+## Eclipse Connection 1.4.0
 
 **English** · [Türkçe](#türkçe) · [Español](#español)
 
-### Fixed in 1.3.1
+### Setup and updates
 
-- **"WinDivert could not be started (error 1058)":** Windows sometimes leaves the driver's entry disabled, for example after another DPI tool was closed or removed. The app now removes the disabled entry and retries by itself. If that isn't enough, it tells you what to do.
-- Error messages 654 and 1058 fit on the panel.
+- **One Setup program.** `EclipseConnection-Setup-1.4.0.exe` replaces the zip and `Kur.bat`. The WinDivert driver is inside, so nothing else is downloaded unless .NET Framework is missing.
+- **Updating is running the new Setup.** It finds the installed version, removes it, installs the new one and keeps your settings, programs, network profiles, service mode and startup option. If something goes wrong, the old version is put back.
+- **A real uninstaller.** `Uninstaller.exe` is in the program folder and in **Installed apps**. It can keep your settings if you want.
 
-The repair was checked with automatic tests, not on a computer that shows the error. If you still see 1058 after a restart, please open an issue with a connection report: it now shows the state of the driver entry.
+### Fixed
 
-### About 1.3
+- **New Discord versions:** Discord moved to a new folder layout and runs voice and video in a separate program (`discord_media.exe`). Earlier versions of this app did not cover that program or the new updater. All parts of Discord are covered now, and your existing program list is updated by itself.
+- **Error 1275:** newer Windows 11 versions can refuse WinDivert because of a new driver policy. The app can't lift that, but it now names the cause, and the connection report shows the state of the policy. See the README for details.
+- zapret's new `winws2.exe` is recognized as a conflicting tool.
 
-Version 1.3 is about web pages that opened without their styles, images or videos when a browser was on the program list or **Apply in browsers too** was on.
+### New
 
-### Fixed in 1.3
+- **Name Mask:** hides only the site name, between decoys that carry a false name. The rest of the request stays whole.
+- **Reverse Wrap:** wrapped pieces with the second half sent first.
+- Both can be used in the **Custom** method, and **Deep scan** now tries 78 settings.
 
-- **Missing styles, images and videos:** the full bypass method was applied to every site a listed browser opened, and some servers don't accept it. Sites outside your list now get a gentle method measured on your own line.
-- **QUIC:** it is no longer blocked for every site of a listed browser, only for target domains and Discord. The refusal is immediate, so programs switch to TCP without waiting.
-- **Sites that still have trouble:** only that site is handled differently, and the app remembers it.
-- **Secure DNS:** if a provider doesn't answer, another takes over in about half a second instead of several seconds. Long answers are no longer lost, short outages are bridged with the last known answer, and the names of devices at home stay with your router.
-- **Self-healing:** no longer pauses protection while it checks, and is no longer triggered by sites outside your list.
-- **Home network sharing:** many devices asking at the same time are all answered.
-- **Fake reset guard:** if the real server doesn't answer, the program is told after 1.5 seconds instead of being left waiting.
+### How it was tested
 
-### New in 1.3
+With automatic tests: installing, updating from 1.3.1, repairing, rolling back and removing in a separate test folder, and the new methods against six kinds of filters on a simulated network. The two new methods have not been measured on a real line yet, so they come after the proven ones in every recommended order. If something doesn't work, please open an issue with a connection report.
 
-- **Gentle method for other sites** (Settings → Network), on by default.
-- **Nearby media servers** (Settings → Network), on by default: with all DNS queries encrypted or shared with your home, names outside your list are asked from the provider that finds the closest image and video servers.
-- The connection report shows both.
-
-### How 1.3 was tested
-
-With automatic tests and a simulated network of 380 sites built from measurements of a home line in Turkey: 1.2.1 opened 368 of 380 sites with Eclipse Adaptive and 322 with Classic TTL 5; 1.3.0 opened all 380 with both once it had measured the line, which takes a few seconds. It was then used on that same line: Discord connected and pages in a listed browser loaded completely. Other providers have not been tried yet. If a site gives you trouble, please open an issue with a connection report.
-
-**Upgrade:** extract the zip and run `Kur.bat`. Your settings, programs and service mode are kept.
+**Install or update:** run `EclipseConnection-Setup-1.4.0.exe`. Windows may show "Windows protected your PC" because the file has no paid signature: choose **More info → Run anyway**.
 
 ---
 
 ### Türkçe
 
-**1.3.1'de düzeltilen**
+**Kurulum ve güncelleme**
 
-- **"WinDivert başlatılamadı (hata 1058)":** Windows bazen sürücünün kaydını devre dışı bırakıyor; örneğin başka bir DPI aracı kapatıldıktan ya da kaldırıldıktan sonra. Uygulama artık devre dışı kaydı silip kendisi yeniden deniyor. Bu yetmezse ne yapman gerektiğini söylüyor.
-- 654 ve 1058 hata mesajları panele sığıyor.
+- **Tek Setup programı.** Zip ve `Kur.bat` yerine artık `EclipseConnection-Setup-1.4.0.exe` var. WinDivert sürücüsü içinde geliyor; .NET Framework eksik değilse başka bir şey indirilmiyor.
+- **Güncellemek için yeni Setup'ı çalıştırman yeterli.** Kurulu sürümü bulup kaldırıyor, yenisini kuruyor; ayarların, programların, ağ profillerin, servis modun ve başlangıç seçeneğin korunuyor. Bir şey ters giderse eski sürüm geri konuyor.
+- **Gerçek bir kaldırıcı.** `Uninstaller.exe`, program klasöründe ve **Yüklü uygulamalar** listesinde. İstersen ayarlarını saklıyor.
 
-Onarım otomatik testlerle denendi, hatayı veren bir bilgisayarda denenmedi. Yeniden başlattıktan sonra da 1058 görürsen lütfen bağlantı raporuyla birlikte bildir: rapor artık sürücü kaydının durumunu da gösteriyor.
+**Düzeltilenler**
 
-**1.3 hakkında**
+- **Yeni Discord sürümleri:** Discord yeni bir klasör düzenine geçti, ses ve görüntüyü ayrı bir programda (`discord_media.exe`) çalıştırıyor. Bu uygulamanın önceki sürümleri o programı ve yeni güncelleyiciyi kapsamıyordu. Artık Discord'un tüm parçaları kapsanıyor, mevcut program listen de kendiliğinden güncelleniyor.
+- **Hata 1275:** yeni Windows 11 sürümleri, yeni bir sürücü politikası yüzünden WinDivert'i reddedebiliyor. Uygulama bunu kaldıramaz ama artık nedeni söylüyor, bağlantı raporu da politikanın durumunu gösteriyor. Ayrıntılar README'de.
+- zapret'in yeni `winws2.exe` programı çakışan araç olarak tanınıyor.
 
-1.3, program listesinde bir tarayıcı varken ya da **Tarayıcılarda da uygula** açıkken tasarımı, fotoğrafları veya videoları yüklenmeden açılan siteler için hazırlandı.
+**Yenilikler**
 
-**1.3'te düzeltilenler**
+- **Ad Maskesi:** yalnızca site adını, yanlış ad taşıyan sahte paketlerin arasında gizler. İsteğin geri kalanı bütün gider.
+- **Ters Sarma:** sarmalı parçalar, ikinci yarı önce gönderilir.
+- İkisi de **Özel** yöntemde kullanılabiliyor, **Derin tarama** artık 78 ayar deniyor.
 
-- **Yüklenmeyen tasarım, fotoğraf ve videolar:** tam engel aşma yöntemi, listedeki tarayıcının açtığı her siteye uygulanıyordu ve bazı sunucular bunu kabul etmiyor. Listende olmayan siteler artık kendi hattında ölçülen hafif bir yöntemle açılıyor.
-- **QUIC:** artık listedeki tarayıcının tüm sitelerinde değil, yalnızca hedef alan adlarında ve Discord'da engelleniyor. Ret anında bildirildiği için programlar beklemeden TCP'ye geçiyor.
-- **Hâlâ sorun çıkaran siteler:** yalnızca o siteye farklı davranılıyor ve bu hatırlanıyor.
-- **Güvenli DNS:** bir sağlayıcı yanıt vermezse diğeri birkaç saniye yerine yaklaşık yarım saniyede devralıyor. Uzun yanıtlar kaybolmuyor, kısa kesintilerde bilinen son yanıt kullanılıyor, evdeki cihazların adları modeminde kalıyor.
-- **Kendi kendini onarma:** denetlerken korumayı duraklatmıyor ve listende olmayan siteler yüzünden devreye girmiyor.
-- **Ev ağı paylaşımı:** aynı anda soran çok sayıda cihazın hepsi yanıt alıyor.
-- **Sahte kesinti koruması:** gerçek sunucu yanıt vermezse program bekletilmiyor, 1,5 saniye sonra haberdar ediliyor.
+**Nasıl denendi?**
 
-**1.3 ile gelenler**
+Otomatik testlerle: kurulum, 1.3.1'den güncelleme, onarma, geri alma ve kaldırma ayrı bir test klasöründe; yeni yöntemler sanal ağda altı tür filtreye karşı. İki yeni yöntem henüz gerçek bir hatta ölçülmedi, bu yüzden her öneri sırasında kendini kanıtlamış yöntemlerden sonra geliyorlar. Bir şey çalışmazsa lütfen bağlantı raporuyla birlikte bildir.
 
-- **Diğer sitelerde hafif yöntem** (Ayarlar → Ağ), varsayılan olarak açık.
-- **Yakın medya sunucuları** (Ayarlar → Ağ), varsayılan olarak açık: tüm DNS sorguları şifrelenirken ya da ev ağıyla paylaşılırken, listende olmayan adlar en yakın fotoğraf ve video sunucularını bulan sağlayıcıya soruluyor.
-- Bağlantı raporu ikisini de gösteriyor.
-
-**1.3 nasıl denendi?**
-
-Otomatik testlerle ve Türkiye'deki bir ev hattının ölçümlerinden kurulan 380 sitelik sanal bir ağda: 1.2.1, Eclipse Uyarlamalı ile 380 sitenin 368'ini, Klasik TTL 5 ile 322'sini açtı; 1.3.0 ise birkaç saniyelik hat ölçümünden sonra ikisiyle de 380'inin tamamını açtı. Ardından aynı hatta kullanıldı: Discord bağlandı, listedeki tarayıcıda sayfalar eksiksiz açıldı. Diğer sağlayıcılarda henüz denenmedi. Bir site sorun çıkarırsa lütfen bağlantı raporuyla birlikte bildir.
-
-**Güncelleme:** zip'i çıkar ve `Kur.bat` dosyasını çalıştır. Ayarların, programların ve servis modun korunur.
+**Kurulum veya güncelleme:** `EclipseConnection-Setup-1.4.0.exe` dosyasını çalıştır. Dosyanın ücretli imzası olmadığı için Windows "Windows kişisel bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**'ı seç.
 
 ---
 
 ### Español
 
-**Corregido en 1.3.1**
+**Instalación y actualizaciones**
 
-- **"No se pudo iniciar WinDivert (error 1058)":** a veces Windows deja desactivada la entrada del controlador, por ejemplo después de cerrar o quitar otra herramienta DPI. Ahora la aplicación elimina la entrada desactivada y lo vuelve a intentar sola. Si no basta, te dice qué hacer.
-- Los mensajes de error 654 y 1058 caben en el panel.
+- **Un solo programa Setup.** `EclipseConnection-Setup-1.4.0.exe` sustituye al zip y a `Kur.bat`. El controlador WinDivert va dentro, así que no se descarga nada más salvo que falte .NET Framework.
+- **Para actualizar basta con ejecutar el nuevo Setup.** Encuentra la versión instalada, la elimina, instala la nueva y conserva tus ajustes, programas, perfiles por red, el modo de servicio y la opción de inicio. Si algo sale mal, se restaura la versión anterior.
+- **Un desinstalador de verdad.** `Uninstaller.exe` está en la carpeta del programa y en **Aplicaciones instaladas**. Puede conservar tus ajustes si quieres.
 
-La reparación se comprobó con pruebas automáticas, no en un equipo que muestre el error. Si sigues viendo 1058 después de reiniciar, abre una incidencia con un informe de conexión: ahora muestra el estado de la entrada del controlador.
+**Corregido**
 
-**Sobre 1.3**
+- **Versiones nuevas de Discord:** Discord cambió su estructura de carpetas y ejecuta la voz y el vídeo en un programa aparte (`discord_media.exe`). Las versiones anteriores de esta aplicación no cubrían ese programa ni el nuevo actualizador. Ahora se cubren todas las partes de Discord y tu lista de programas se actualiza sola.
+- **Error 1275:** las versiones recientes de Windows 11 pueden rechazar WinDivert por una nueva directiva de controladores. La aplicación no puede quitarla, pero ahora indica la causa y el informe de conexión muestra el estado de la directiva. Más detalles en el README.
+- El nuevo `winws2.exe` de zapret se reconoce como herramienta en conflicto.
 
-La versión 1.3 se centra en las páginas que se abrían sin estilos, imágenes o vídeos cuando había un navegador en la lista de programas o **Aplicar también en navegadores** estaba activado.
+**Novedades**
 
-**Corregido en 1.3**
+- **Máscara de nombre:** oculta solo el nombre del sitio entre señuelos con un nombre falso. El resto de la petición va entero.
+- **Envoltura inversa:** fragmentos envueltos con la segunda mitad por delante.
+- Ambas se pueden usar en el método **Personalizado**, y el **Análisis a fondo** prueba ahora 78 ajustes.
 
-- **Estilos, imágenes y vídeos que no cargaban:** el método completo se aplicaba a todos los sitios que abría un navegador de la lista, y algunos servidores no lo aceptan. Los sitios fuera de tu lista reciben ahora un método ligero medido en tu propia línea.
-- **QUIC:** ya no se bloquea en todos los sitios de un navegador de la lista, solo en los dominios de destino y en Discord. El rechazo es inmediato, así que los programas pasan a TCP sin esperar.
-- **Sitios que siguen dando problemas:** solo cambia el trato de ese sitio, y la aplicación lo recuerda.
-- **DNS seguro:** si un proveedor no responde, otro lo releva en cerca de medio segundo en lugar de varios segundos. Las respuestas largas ya no se pierden, los cortes breves se cubren con la última respuesta conocida y los nombres de los dispositivos de casa se quedan en tu router.
-- **Autorreparación:** ya no pausa la protección mientras comprueba ni se activa por sitios fuera de tu lista.
-- **Compartir con la red doméstica:** muchos dispositivos que preguntan a la vez reciben todos su respuesta.
-- **Protección contra cortes falsos:** si el servidor real no responde, se avisa al programa a los 1,5 segundos en lugar de dejarlo esperando.
+**Cómo se probó**
 
-**Novedades de 1.3**
+Con pruebas automáticas: instalación, actualización desde 1.3.1, reparación, vuelta atrás y desinstalación en una carpeta de pruebas aparte, y los métodos nuevos contra seis tipos de filtro en una red simulada. Los dos métodos nuevos aún no se han medido en una línea real, por eso van detrás de los ya probados en todos los órdenes recomendados. Si algo no funciona, abre una incidencia con un informe de conexión.
 
-- **Método ligero en otros sitios** (Ajustes → Red), activado por defecto.
-- **Servidores multimedia cercanos** (Ajustes → Red), activado por defecto: cuando se cifran todas las consultas DNS o se comparten con tu casa, los nombres fuera de tu lista se preguntan al proveedor que encuentra los servidores de imágenes y vídeos más cercanos.
-- El informe de conexión muestra ambos.
-
-**Cómo se probó 1.3**
-
-Con pruebas automáticas y una red simulada de 380 sitios creada con mediciones de una línea doméstica de Turquía: 1.2.1 abrió 368 de 380 sitios con Eclipse adaptativo y 322 con TTL 5 clásico; 1.3.0 abrió los 380 con ambos tras medir la línea, lo que tarda unos segundos. Después se usó en esa misma línea: Discord conectó y las páginas se cargaron completas en un navegador de la lista. Aún no se ha probado con otros proveedores. Si un sitio te da problemas, abre una incidencia con un informe de conexión.
-
-**Actualizar:** extrae el zip y ejecuta `Kur.bat`. Se conservan tus ajustes, programas y el modo de servicio.
+**Instalar o actualizar:** ejecuta `EclipseConnection-Setup-1.4.0.exe`. Windows puede mostrar "Windows protegió su PC" porque el archivo no tiene firma de pago: elige **Más información → Ejecutar de todas formas**.

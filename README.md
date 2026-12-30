@@ -29,7 +29,7 @@
 - **Heals itself.** If connections start failing, the app finds a working method on its own and remembers the best one for every network you use.
 - **Gentle with everything else.** If you add a browser, only the sites that need the full method get it. Other sites get a light touch measured on your own line, so their styles, images and videos keep loading.
 - **Shares with your home.** Phones, tablets and other devices on your home network can reach Discord through your PC, even when the PC itself is a desktop on an Ethernet cable.
-- **One-click setup.** `Kur.bat` downloads, verifies and installs a missing .NET Framework and the WinDivert driver.
+- **One-file setup.** Download the Setup program and run it. The WinDivert driver is inside. Running a newer Setup removes the old version, keeps your settings and installs the new one.
 - **Fully open source.** MIT licensed, no third-party libraries.
 
 ## Features
@@ -37,9 +37,9 @@
 | Feature | Description |
 |---|---|
 | Simple panel | One power button, provider choice, active method card and automatic test on a single screen |
-| 12 built-in methods + custom | Fake packet type, TTL, repeat count, split points, order, mirrored hello, wrapping and sequence overlap can be set by hand |
+| 14 built-in methods + custom | Fake packet type, TTL, repeat count, split points, order, mirrored hello, wrapping, name masking and sequence overlap can be set by hand |
 | Automatic test | Measures every method with real TLS connections to Discord, marks the winner **BEST** and selects it |
-| Deep scan | If the built-in methods are not enough, tries more than 60 combinations on your line, compares the ones that work and saves the best as your custom method |
+| Deep scan | If the built-in methods are not enough, tries 78 combinations on your line, compares the ones that work and saves the best as your custom method |
 | Fake reset guard | Recognizes disconnect (RST) packets forged by the network and holds them back while the real server answers |
 | Speed test | Download, upload, ping and jitter. Keeps the last 10 results and compares protection on and off in one click |
 | Live Discord latency | Ping, jitter and loss to Discord with a small graph on the Connection tab |
@@ -50,7 +50,7 @@
 | Connection report | Diagnoses DNS, the type of block (DNS, SNI or IP), server distance and every method, then explains the result in plain words |
 | Languages | English, Turkish and Spanish. Picked from the Windows language automatically, changeable in Settings |
 | Update check | Manual by default. Optional daily check that tells you when a new version is out |
-| Program list | Discord (Stable, PTB, Canary and its updater) comes built in. Roblox is one click away. Add any `.exe` together with its domains |
+| Program list | Discord (Stable, PTB, Canary, with its updater and voice engine) comes built in. Roblox is one click away. Add any `.exe` together with its domains |
 | Secure DNS (DoH) | Target domains are resolved over Cloudflare, Google, AdGuard or OpenDNS, so the provider's wrong DNS answers stop mattering. If one provider doesn't answer, another takes over within about half a second |
 | Nearby media servers | When all DNS queries are encrypted or shared with your home, names outside your list are asked from the provider that finds the closest image and video servers |
 | QUIC blocking | QUIC is refused at once for target domains and for Discord, so they fall back to stable TCP without waiting. Other sites opened by a listed browser keep using QUIC |
@@ -100,7 +100,7 @@ Large sites keep their images and videos on many servers around the world, and t
 
 ### Deep scan
 
-**Methods → Deep scan** is for lines where the built-in methods don't work, or when you want something better. It combines different TTL values, decoy types, split points and orders, and tries more than 60 settings against Discord's servers. The eight best working ones are measured for three more rounds; settings with a safety margin are preferred over ones that only just work. The winner is saved as your **Custom** method and selected. Protection is paused during the scan and you can press **Stop** at any time. If you stop it, your current method stays as it was.
+**Methods → Deep scan** is for lines where the built-in methods don't work, or when you want something better. It combines different TTL values, decoy types, split points and orders, and tries 78 settings against Discord's servers. The eight best working ones are measured for three more rounds; settings with a safety margin are preferred over ones that only just work. The winner is saved as your **Custom** method and selected. Protection is paused during the scan and you can press **Stop** at any time. If you stop it, your current method stays as it was.
 
 ### Fake reset guard
 
@@ -164,10 +164,12 @@ It ends with a plain-language summary. The report contains no personal data (no 
 | **Reverse Order** | No decoy, multiple splits in reverse order | `--reverse-frag` |
 | **Mirror Hello** | The decoy is a copy of the real request with a random name; distance-based TTL, multiple splits in reverse order | zapret `fake` + `--dpi-desync-fake-tls-mod` |
 | **Wrapped Split** | Every piece of the real request travels between two decoy pieces | zapret `fakedsplit` |
+| **Name Mask** | Only the site name is hidden: it is sent in two halves between decoys that carry a false name, and the rest of the request stays whole | zapret `hostfakesplit` |
+| **Reverse Wrap** | Pieces of the real request travel between decoys copied from it, and the second half goes first | zapret `fakeddisorder` |
 | **Signed Decoy** | Decoy with a TCP MD5 signature; the server doesn't expect one and ignores it, independent of distance | zapret `--dpi-desync-fooling=md5sig` |
 | **Silent Decoy** | Decoy without the ACK flag; ignored by the server, independent of distance | zapret `--dpi-desync-fooling=datanoack` |
 | **Sequence Overlap** | No separate decoy; the first piece is preceded by decoy data that the server trims off | zapret `--dpi-desync-split-seqovl` |
-| **Custom** | Everything by hand: decoy type, TTL (1–20), repeat (1–5), split points (such as `2,sni`), reverse order, mirrored hello, wrapping, sequence overlap | — |
+| **Custom** | Everything by hand: decoy type, TTL (1–20), repeat (1–5), split points (such as `2,sni`), reverse order, mirrored hello, wrapping, name masking, sequence overlap | — |
 
 Custom split points accept a byte offset (`1`–`1400`), `host` (start of the server name), `sni` (its middle) and `end` (its end).
 
@@ -187,34 +189,43 @@ When you pick your provider, methods are tried in the order below and the first 
 | Mobile line or modem | Eclipse Adaptive → Mirror Hello → Deep Scramble → Signed Decoy |
 
 > During development, a measurement on a home line in Turkey showed the DPI box resetting the connection within 10–15 ms of seeing `discord.com` in the SNI. Decoys with a TTL between 3 and 8 and MD5-signed decoys got past it: Eclipse Adaptive, Classic TTL 5, Auto TTL, Short TTL 3, Mirror Hello, Wrapped Split and Signed Decoy each connected in 36 of 36 attempts. Splitting, reverse order or sequence overlap alone, bad-checksum decoys and decoys without ACK did not get past it on that line; they are included because other providers use different equipment. These orders are starting points drawn from that measurement and from community experience. Providers change their DPI settings often, and results can differ by region even on the same provider. For a definite answer, press **Find the best method automatically**. The test picks the highest-ranked method that works on your line and shows the results in milliseconds on the **Methods** tab.
+>
+> **Name Mask** and **Reverse Wrap** arrived in 1.4.0. They got through six kinds of filters on a simulated network but have not been measured on a real line yet, which is why they come after the proven methods in every order.
 
 ## Installation
 
 **Requirements:** Windows 10 or 11 (64 or 32 bit) and an administrator account. ARM64 devices are not supported because WinDivert has no ARM64 driver.
 
-### From the release package (recommended)
+### With Setup (recommended)
 
-1. Download `EclipseConnection-1.3.1.zip` from the [Releases](../../releases) page and extract it.
-2. Double-click `Kur.bat` and approve the administrator prompt.
-3. When the panel opens, press the power button. On first use, **Find the best method automatically** is recommended.
+1. Download `EclipseConnection-Setup-1.4.0.exe` from the [Releases](../../releases) page and run it.
+2. Approve the administrator prompt and press **Install**.
+3. Press **Open**, then the power button. On first use, **Find the best method automatically** is recommended.
 
-Upgrading from an earlier version: run the new `Kur.bat`. Your settings, programs and service mode are kept.
+Setup is not signed with a paid certificate, so Windows may show "Windows protected your PC". Compare the file's SHA-256 with the one on the release page, then choose **More info → Run anyway**.
+
+### Updating
+
+Download the Setup of the new version and run it. It recognizes the installed version by itself, stops it, removes its files and installs the new ones. Your settings, programs, network profiles, service mode and startup option are kept, and the service and the panel are started again. This also works from versions that were installed with `Kur.bat` (1.3.1 and older).
+
+If something goes wrong on the way, for example because a file is locked, the old version is put back and started again.
+
+Running the Setup of the version you already have repairs its files. An older Setup asks before it replaces a newer version.
+
+### What does Setup do?
+
+1. Asks for administrator permission and checks the processor architecture (x64 and x86 are supported).
+2. If .NET Framework 4.7.2 or newer is missing, downloads .NET Framework 4.8 from Microsoft, verifies the Microsoft signature and installs it silently. This is the only time Setup uses the internet.
+3. Unpacks the app and WinDivert 2.2.2 and compares the SHA-256 of every file with the value fixed when Setup was built. On a mismatch, it stops before touching anything.
+4. Installs the app to `C:\Program Files\Eclipse Connection`, creates the shortcuts and adds it to **Installed apps** together with its uninstaller.
+
+Setup and the uninstaller speak the language chosen in the app, or the Windows language on a first installation (English, Turkish or Spanish). What was done is written to `setup.log` in the settings folder.
+
+For unattended installation, run Setup with `/quiet`. The exit code is `0` for success, `2` if Windows has to be restarted to finish the .NET Framework update and `1` for a failure.
 
 ### From source
 
-Download the repository with **Code → Download ZIP** or `git clone`, then run `Kur.bat`. Without a prebuilt binary, the app is compiled from source during setup. The compiler ships with the .NET Framework, so Visual Studio or other tools are not needed.
-
-### What does Kur.bat do?
-
-1. Asks for administrator permission.
-2. Checks the processor architecture (x64 and x86 are supported).
-3. If .NET Framework 4.7.2 or newer is missing, downloads .NET Framework 4.8 from Microsoft, verifies the Microsoft signature and installs it silently.
-4. Downloads WinDivert 2.2.2 from its official GitHub release and compares the SHA-256 of the archive and of every file with values fixed in the code. On a mismatch, setup stops.
-5. Compiles the app from source if no prebuilt binary is present.
-6. Installs the app to `C:\Program Files\Eclipse Connection`, creates Start menu and desktop shortcuts and adds it to **Apps & features**.
-7. If an earlier version is installed, stops it, updates it and restarts its service. Your settings are kept.
-
-Setup messages follow the Windows language (English, Turkish or Spanish).
+Download the repository with **Code → Download ZIP** or `git clone`, run `build.bat` and then `build\EclipseConnection-Setup.exe`. The compiler ships with the .NET Framework, so Visual Studio or other tools are not needed.
 
 ## Usage
 
@@ -245,7 +256,7 @@ Update checks are **off by default**: the app never contacts GitHub on its own u
 - **Settings → Updates → Check** asks for confirmation, then contacts `api.github.com` once and tells you whether a newer release exists.
 - **Check for updates automatically** does the same at most once a day. When a new version is out, the panel and a tray notification say *"A new version of the app is available. Please update for the best experience."* Clicking it opens the release page in your browser.
 
-The request contains only the app version in its User-Agent. Updates are never downloaded or installed automatically.
+The request contains only the app version in its User-Agent. Updates are never downloaded or installed automatically: to update, download the new Setup and run it.
 
 ### Language
 
@@ -260,17 +271,16 @@ With **Settings → Run as a Windows service** on, protection moves to a Windows
 | Parameter | Description |
 |---|---|
 | `--autostart` | Used at sign-in. Doesn't show the panel when **Start silently in the tray** is on |
-| `--uninstall` | Uninstalls after asking for confirmation. With `--quiet`, uninstalls silently |
+| `--uninstall` | Opens the uninstaller. With `--quiet`, uninstalls silently |
 | `--service` | Used by the Windows service. Don't run it by hand |
 
 ## Uninstalling
 
-Either of these is enough:
+Remove **Eclipse Connection** from **Settings → Apps → Installed apps**, or run `Uninstaller.exe` in `C:\Program Files\Eclipse Connection`.
 
-- Run `Kaldir.bat` from the package.
-- Remove **Eclipse Connection** from **Settings → Apps → Installed apps**.
+The uninstaller removes the service, the startup task, the firewall rule, the shortcuts, the program files and the WinDivert driver entry. Your settings are deleted too, unless you turn on **Keep my settings**. Files you put into the program folder yourself are left alone.
 
-The uninstaller removes the service, the startup task, the firewall rule, the shortcuts, the settings and the program folder. The WinDivert driver is stopped as well.
+`Uninstaller.exe --quiet` removes everything, including the settings, without asking.
 
 ## Building from source
 
@@ -279,21 +289,23 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 .\build.bat -Package
 ```
 
-- Output goes to `build\`. WinDivert files are verified and placed in `build\x64` and `build\x86`.
+- Output goes to `build\`: the app, `Uninstaller.exe` and `EclipseConnection-Setup.exe`, which contains the other two. WinDivert 2.2.2 is downloaded from its official GitHub release, compared with SHA-256 values fixed in `scripts/windivert.ps1` and placed in `build\x64` and `build\x86`.
+- The version number is written only in `src/Version.cs`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates the release package `dist\EclipseConnection-1.3.1.zip` and prints its SHA-256.
+- `-Package` creates `dist\EclipseConnection-Setup-1.4.0.exe` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.3.1`) uploads the package to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.4.0`) uploads the Setup to GitHub Releases automatically.
 
 ### Project structure
 
 ```
 assets/            Icon and logo
-scripts/           Build and setup scripts (lang.ps1 holds setup texts)
+scripts/           Build scripts
+setup/             Setup and uninstaller: windows, file replacement with rollback, texts
 src/Engine.cs      Packet engine: splitting, decoys, DNS, QUIC, fake RST guard
 src/Flows.cs       Open handshakes, retries and health watch
 src/Sites.cs       Remembers which treatment each site needs
-src/Driver.cs      Repairs a stuck WinDivert driver entry
+src/Driver.cs      Repairs a stuck WinDivert driver entry, reads the Windows driver policy
 src/Host.cs        Runs the engine with self-healing, network profiles and sharing
 src/Strategy.cs    Methods and provider recommendations
 src/Prober.cs      Automatic test and deep scan
@@ -301,7 +313,7 @@ src/SpeedTest.cs   Internet speed test
 src/Latency.cs     Live Discord latency
 src/Report.cs      Connection report
 src/Network.cs     Network identification and per-network profiles
-src/Lan.cs         Home network sharing: DNS server, SNI proxy, firewall rule
+src/Lan.cs         Home network sharing: DNS server and SNI proxy
 src/Updater.cs     Update check
 src/Lang.cs        English, Turkish and Spanish texts
 src/Doh.cs         DNS-over-HTTPS client
@@ -311,28 +323,32 @@ src/Quic.cs        Reads the server name in QUIC initial packets
 src/Owners.cs      Finds which program owns a connection
 src/Tls.cs         TLS ClientHello and HTTP parsing, decoy requests
 src/Packet.cs      IPv4/IPv6, TCP and UDP headers
-src/Native.cs      WinDivert and Windows API definitions
+src/Divert.cs      WinDivert definitions
+src/Native.cs      Windows API definitions
+src/Paths.cs       Program and settings folders and their protection
+src/Version.cs     Version number shared by the app, Setup and the uninstaller
 src/ServiceHost.cs Windows service
-src/SystemTools.cs Startup task, service setup, uninstaller
+src/SystemTools.cs Startup task, service setup, firewall rule
 src/Ui/            Panel, tray icon and dialogs
-Kur.bat            One-click setup
-Kaldir.bat         Uninstall
 build.bat          Build
 ```
 
 ## FAQ
 
-**My antivirus shows a warning.**
-WinDivert is a driver that can capture and modify network packets, so some antivirus products flag it as "RiskTool" or "HackTool". The installed WinDivert files are identical to the official release and verified with SHA-256. You can also build the app from source yourself.
+**My antivirus or SmartScreen shows a warning.**
+SmartScreen warns about every program without a paid signing certificate; see [Installation](#installation). WinDivert is a driver that can capture and modify network packets, so some antivirus products flag it as "RiskTool" or "HackTool", and Microsoft Defender has flagged the official WinDivert archive as `Malgent` ([WinDivert issue 411](https://github.com/basil00/WinDivert/issues/411)). The installed WinDivert files are identical to the official release and verified with SHA-256. You can also build the app from source yourself.
 
 **Does it work alongside GoodbyeDPI, zapret or similar tools?**
-Don't run them at the same time. Both tools try to modify the same packets and connections break. Eclipse Connection refuses to turn on while `goodbyedpi.exe` or `winws.exe` (zapret) is running and shows a warning. In service mode, protection turns on by itself within a minute after the other tool is closed. If you installed GoodbyeDPI as a service, remove that service with its own uninstall script first. A WinDivert 2.x driver left behind by another tool is fine. If an old 1.x driver is still loaded, the app stops it and retries; if that fails the panel shows error `654` and a restart fixes it.
+Don't run them at the same time. Both tools try to modify the same packets and connections break. Eclipse Connection refuses to turn on while `goodbyedpi.exe`, `winws.exe` or `winws2.exe` (zapret) is running and shows a warning. In service mode, protection turns on by itself within a minute after the other tool is closed. If you installed GoodbyeDPI as a service, remove that service with its own uninstall script first. A WinDivert 2.x driver left behind by another tool is fine. If an old 1.x driver is still loaded, the app stops it and retries; if that fails the panel shows error `654` and a restart fixes it.
 
 **Does it affect ping or download speed?**
 No. Traffic is not routed through any other server. Only the first packet of a connection is handled. To see it for yourself, use **Speed → Compare on/off**.
 
 **Discord opens but voice chat won't connect.**
-Turn on **Settings → Voice connection guard**.
+First update to 1.4.0 or newer: newer Discord versions run voice and video in a separate program (`discord_media.exe`) that earlier versions of this app did not cover. If it still doesn't connect, turn on **Settings → Voice connection guard**.
+
+**A game with a kernel anti-cheat won't start or crashes.**
+There is a [single user report](https://github.com/cagritaskn/GoodbyeDPI-Turkey/issues/178) of Riot Vanguard conflicting with WinDivert in another tool. It has not been reproduced here. If you see something similar, turn protection off before you start the game.
 
 **My phone can't connect through home network sharing.**
 Check that the app shows the PC's address in green, that Windows treats the network as **Private**, that the phone's DNS is exactly that address and that Private DNS / VPN are off on the phone. Some routers isolate Wi-Fi clients from each other ("AP isolation" or "guest network") or put Wi-Fi and cable devices in separate networks; sharing can't work there.
@@ -347,12 +363,14 @@ Try **Methods → Deep scan** first. If that fails, change the **Secure DNS** pr
 By default only programs on the list are affected. If you added a browser or turned on **Apply in browsers too**, update to 1.3.0 or newer: earlier versions used the full method on every site such a browser opened and blocked QUIC for all of them, and some servers don't accept that. Then check that **Settings → Network → Gentle method for other sites** is on. If you use **Encrypt all DNS queries**, keep **Nearby media servers** on too. If one site still has trouble, reload it once or twice: the app changes its treatment for that site by itself.
 
 **I get a driver could not be loaded error.**
-The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1058` the driver's Windows entry is stuck as disabled, `1275` the driver was blocked by security software, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
+The error code in the panel tells you why: `577` the driver signature couldn't be verified, `1058` the driver's Windows entry is stuck as disabled, `1275` the driver was blocked by security software or by the new Windows driver policy, `1753` the Windows Base Filtering Engine (BFE) service isn't running. WinDivert is signed and works with Secure Boot enabled.
 
 For `1058`, version 1.3.1 and newer remove the disabled entry and retry by themselves. If the error stays, close GoodbyeDPI, zapret and similar tools and choose **Restart** (not **Shut down**: with Fast Startup, Windows may keep the old state). If it still comes back, run `sc.exe delete WinDivert` in a terminal opened as administrator and restart once more. This removes only the entry; the app creates it again.
 
+For `1275`, first check whether your antivirus blocked or quarantined `WinDivert64.sys`. If it didn't, the cause may be the [Windows driver policy](https://support.microsoft.com/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) that Microsoft is rolling out to Windows 11: it only accepts drivers signed through Microsoft's own program, and WinDivert 2.2.2 is signed the older way. Where the policy is enforced, no tool built on WinDivert can start ([WinDivert issue 414](https://github.com/basil00/WinDivert/issues/414)). Windows has no exception for a single driver, and there is no WinDivert release with the new signature yet, so the app can't fix this by itself. The connection report shows whether the policy is off, only watching or enforced on your PC.
+
 **Where are the settings and logs?**
-In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`. Only administrators can write to this folder.
+In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`, `setup.log`. Only administrators can write to this folder.
 
 ## Security and privacy
 
@@ -360,7 +378,7 @@ In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 - With **Nearby media servers** in use, names outside your list may be asked from another of the four DoH providers than the one you chose. Turn the option off to use only your choice.
 - Home network sharing is off by default. When on, it listens only on private addresses, answers only devices on the same local subnet, proxies only the domains on your list, and the Windows firewall rule is limited to the app, the local subnet and private networks.
 - The app is installed under `Program Files` and its settings live in a folder only administrators can write to, so an unprivileged user can't tamper with files that run as administrator.
-- Every file downloaded during setup is verified: fixed SHA-256 hashes for WinDivert, the Microsoft Authenticode signature for the .NET Framework.
+- Setup checks every file it installs against a fixed SHA-256 value, writes it straight into `Program Files` and never runs anything from a temporary folder. If it has to download the .NET Framework, it verifies the Microsoft signature first.
 - Of the outgoing packets, the engine captures only the ones listed above. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health. The one exception is the fake reset guard: RST packets arriving from ports 443 and 80 are checked, forged ones are held back for up to 1.5 seconds or dropped, and the others are passed on unchanged. Incoming packets that carry data are never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
 - The connection report contains no local IP address, computer name or user name. Logs and saved network names stay on your PC.
 
@@ -368,7 +386,7 @@ In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`.
 
 Eclipse Connection is distributed under the [MIT License](LICENSE).
 
-[WinDivert](https://github.com/basil00/WinDivert), used during setup, is © basil00 and licensed under LGPL-3.0 (or GPL-2.0). It is distributed unmodified; its license text is in `WinDivert-LICENSE.txt` in the install folder.
+[WinDivert](https://github.com/basil00/WinDivert), included in the Setup, is © basil00 and licensed under LGPL-3.0 (or GPL-2.0). It is distributed unmodified; its license text is in `WinDivert-LICENSE.txt` in the install folder.
 
 ## Thanks
 

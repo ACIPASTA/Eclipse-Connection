@@ -7,13 +7,12 @@ using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
 using System.Threading;
-using Microsoft.Win32;
 
 namespace EclipseConnection
 {
     internal static class Conflicts
     {
-        static readonly string[] Known = { "goodbyedpi", "winws" };
+        static readonly string[] Known = { "goodbyedpi", "winws", "winws2" };
 
         public static string Running()
         {
@@ -75,6 +74,29 @@ namespace EclipseConnection
         {
             string ignored;
             return Run(tool, args, out ignored);
+        }
+    }
+
+    internal static class Remover
+    {
+        public const string FileName = "Uninstaller.exe";
+
+        public static int Start(bool quiet)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Paths.AppDir, FileName), quiet ? "--quiet" : "");
+                psi.UseShellExecute = false;
+                psi.WorkingDirectory = Environment.SystemDirectory;
+                using (Process p = Process.Start(psi))
+                {
+                    return 0;
+                }
+            }
+            catch (Exception)
+            {
+                return 1;
+            }
         }
     }
 
@@ -228,113 +250,49 @@ namespace EclipseConnection
         }
     }
 
-    internal static class Uninstaller
+    internal static class Firewall
     {
-        const string UninstallKey = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\EclipseConnection";
+        const string RuleName = "Eclipse Connection LAN";
 
-        public static int Run(bool quiet)
+        public static void Ensure()
         {
-            if (!quiet)
-            {
-                System.Windows.Forms.DialogResult answer = System.Windows.Forms.MessageBox.Show(
-                    Lang.T("uninst.ask"),
-                    "Eclipse Connection", System.Windows.Forms.MessageBoxButtons.YesNo, System.Windows.Forms.MessageBoxIcon.Question);
-                if (answer != System.Windows.Forms.DialogResult.Yes) return 1;
-            }
-            if (ServiceTools.Installed()) ServiceTools.Uninstall();
-            int self = Process.GetCurrentProcess().Id;
-            foreach (Process p in Process.GetProcessesByName("EclipseConnection"))
-            {
-                try
-                {
-                    if (p.Id != self)
-                    {
-                        p.Kill();
-                        p.WaitForExit(5000);
-                    }
-                }
-                catch (Exception)
-                {
-                }
-                finally
-                {
-                    p.Dispose();
-                }
-            }
-            Autostart.Disable();
-            Firewall.Remove();
-            if (OwnDriver() && Conflicts.Running().Length == 0 && Shell.Run("sc.exe", "stop WinDivert") == 0) Shell.Run("sc.exe", "delete WinDivert");
-            string[] links =
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Eclipse Connection.lnk"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Eclipse Connection.lnk")
-            };
-            foreach (string link in links)
-            {
-                try
-                {
-                    if (File.Exists(link)) File.Delete(link);
-                }
-                catch (Exception)
-                {
-                }
-            }
-            try
-            {
-                Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, false);
-            }
-            catch (Exception)
-            {
-            }
-            try
-            {
-                if (Directory.Exists(Paths.Data)) Directory.Delete(Paths.Data, true);
-            }
-            catch (Exception)
-            {
-            }
-            string dir = Paths.AppDir.TrimEnd('\\');
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles).TrimEnd('\\');
-            bool installed = string.Equals(Path.GetFileName(dir), "Eclipse Connection", StringComparison.OrdinalIgnoreCase)
-                && dir.StartsWith(programFiles + "\\", StringComparison.OrdinalIgnoreCase);
-            if (installed)
-            {
-                try
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-                        "/d /c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + dir + "\"");
-                    psi.UseShellExecute = false;
-                    psi.CreateNoWindow = true;
-                    psi.WorkingDirectory = Path.GetTempPath();
-                    Process.Start(psi);
-                }
-                catch (Exception)
-                {
-                }
-            }
-            if (!quiet)
-            {
-                System.Windows.Forms.MessageBox.Show(Lang.T("uninst.done"), "Eclipse Connection",
-                    System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Information);
-            }
-            return 0;
+            string output;
+            string exe = Paths.Exe;
+            if (Shell.Run("netsh.exe", "advfirewall firewall show rule name=\"" + RuleName + "\" verbose", out output) == 0 && Count(output, exe) >= 3) return;
+            Remove();
+            Add("UDP", "53", exe);
+            Add("TCP", "53", exe);
+            Add("TCP", "443", exe);
         }
 
-        static bool OwnDriver()
+        static int Count(string text, string part)
         {
-            try
+            int n = 0;
+            int i = 0;
+            while ((i = text.IndexOf(part, i, StringComparison.OrdinalIgnoreCase)) >= 0)
             {
-                using (RegistryKey key = Registry.LocalMachine.OpenSubKey("SYSTEM\\CurrentControlSet\\Services\\WinDivert"))
-                {
-                    string image = key == null ? null : key.GetValue("ImagePath") as string;
-                    if (string.IsNullOrEmpty(image)) return false;
-                    return image.IndexOf(Paths.AppDir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) >= 0;
-                }
+                n++;
+                i += part.Length;
             }
-            catch (Exception)
-            {
-                return false;
-            }
+            return n;
+        }
+
+        static void Add(string protocol, string port, string exe)
+        {
+            string output;
+            int rc = Shell.Run("netsh.exe", "advfirewall firewall add rule name=\"" + RuleName + "\" dir=in action=allow protocol=" + protocol +
+                " localport=" + port + " remoteip=localsubnet profile=private,domain program=\"" + exe + "\" enable=yes", out output);
+            if (rc != 0) Log.Write(Lang.F("log.firewall", output));
+        }
+
+        public static bool Present()
+        {
+            return Shell.Run("netsh.exe", "advfirewall firewall show rule name=\"" + RuleName + "\"") == 0;
+        }
+
+        public static void Remove()
+        {
+            Shell.Run("netsh.exe", "advfirewall firewall delete rule name=\"" + RuleName + "\"");
         }
     }
 }

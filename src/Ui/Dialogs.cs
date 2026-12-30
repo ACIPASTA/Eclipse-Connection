@@ -259,6 +259,7 @@ namespace EclipseConnection
         readonly ToggleSwitch disorder = new ToggleSwitch();
         readonly ToggleSwitch mirror = new ToggleSwitch();
         readonly ToggleSwitch wrap = new ToggleSwitch();
+        readonly ToggleSwitch mask = new ToggleSwitch();
         readonly ToggleSwitch overlap = new ToggleSwitch();
         readonly TextLabel status;
         public CustomStrategy Result;
@@ -286,6 +287,7 @@ namespace EclipseConnection
             AddToggle(Lang.T("cus.disorder"), disorder);
             AddToggle(Lang.T("cus.mirror"), mirror);
             AddToggle(Lang.T("cus.wrap"), wrap);
+            AddToggle(Lang.T("cus.mask"), mask);
             AddToggle(Lang.T("cus.overlap"), overlap);
             status = AddLabel("");
             FitHeight();
@@ -295,7 +297,19 @@ namespace EclipseConnection
             };
             overlap.Toggled += delegate
             {
-                if (overlap.On) disorder.On = false;
+                if (!overlap.On) return;
+                disorder.On = false;
+                mask.On = false;
+            };
+            wrap.Toggled += delegate
+            {
+                if (wrap.On) mask.On = false;
+            };
+            mask.Toggled += delegate
+            {
+                if (!mask.On) return;
+                wrap.On = false;
+                overlap.On = false;
             };
             fake.Value = current.Fooling.ToString();
             if (fake.CurrentText.Length == 0) fake.Value = Fool.AutoTtl.ToString();
@@ -305,6 +319,7 @@ namespace EclipseConnection
             disorder.On = current.Disorder && !current.Overlap;
             mirror.On = current.Mirror;
             wrap.On = current.Wrap;
+            mask.On = current.Mask && !current.Wrap && !current.Overlap;
             overlap.On = current.Overlap;
         }
 
@@ -325,6 +340,7 @@ namespace EclipseConnection
             c.Disorder = disorder.On;
             c.Mirror = mirror.On;
             c.Wrap = wrap.On;
+            c.Mask = mask.On;
             c.Overlap = overlap.On;
             Result = c;
             base.Accept();

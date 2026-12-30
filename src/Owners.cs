@@ -166,6 +166,8 @@ namespace EclipseConnection
     {
         readonly HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly List<string> suffixes = new List<string>();
+        readonly List<string> folders = new List<string>();
+        readonly List<string> closedFolders = new List<string>();
         readonly HashSet<string> domains = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -179,6 +181,14 @@ namespace EclipseConnection
                 {
                     string x = (raw ?? "").Trim().Replace('/', '\\');
                     if (x.Length == 0) continue;
+                    if (x[x.Length - 1] == '\\')
+                    {
+                        string folder = "\\" + x.Trim('\\') + "\\";
+                        if (folder.Length < 4) continue;
+                        folders.Add(folder);
+                        if (app.BuiltIn) closedFolders.Add(folder);
+                        continue;
+                    }
                     if (x.IndexOf('\\') >= 0) suffixes.Add("\\" + x.TrimStart('\\'));
                     else names.Add(x);
                     if (app.BuiltIn) closed.Add(x.Substring(x.LastIndexOf('\\') + 1));
@@ -194,7 +204,7 @@ namespace EclipseConnection
 
         public int ProcessCount
         {
-            get { return names.Count + suffixes.Count; }
+            get { return names.Count + suffixes.Count + folders.Count; }
         }
 
         public int DomainCount
@@ -207,9 +217,19 @@ namespace EclipseConnection
             return path.Substring(path.LastIndexOf('\\') + 1);
         }
 
+        static bool Inside(string path, List<string> list)
+        {
+            foreach (string f in list)
+            {
+                if (path.IndexOf(f, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            }
+            return false;
+        }
+
         public bool Closed(string path)
         {
-            return !string.IsNullOrEmpty(path) && closed.Contains(FileOf(path)) && Match(path);
+            if (string.IsNullOrEmpty(path)) return false;
+            return Inside(path, closedFolders) || (closed.Contains(FileOf(path)) && Match(path));
         }
 
         public bool Match(string path)
@@ -220,7 +240,7 @@ namespace EclipseConnection
             {
                 if (path.EndsWith(s, StringComparison.OrdinalIgnoreCase)) return true;
             }
-            return false;
+            return Inside(path, folders);
         }
 
         public bool MatchDomain(string host)

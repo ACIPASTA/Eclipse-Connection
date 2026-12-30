@@ -278,6 +278,7 @@ namespace EclipseConnection
             w.Item(Lang.T("rep.mode"), Lang.T(serviceMode ? "rep.mode.service" : "rep.mode.panel"));
             w.Item(Lang.T("rep.language"), Lang.Current);
             w.Item(Lang.T("rep.driver"), Driver());
+            w.Item(Lang.T("rep.policy"), Lang.T("rep.policy." + DriverPolicy.State()));
             bool files = File.Exists(Path.Combine(Paths.AppDir, "WinDivert.dll")) && File.Exists(Path.Combine(Paths.AppDir, Environment.Is64BitOperatingSystem ? "WinDivert64.sys" : "WinDivert32.sys"));
             w.Item(Lang.T("rep.files"), Lang.T(files ? "rep.present" : "rep.missing"));
             string other = Conflicts.Running();
