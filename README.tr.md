@@ -28,6 +28,7 @@
 - **Sağlayıcına göre ayarlanır.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet ve diğerleri için öneri sırası vardır. Tek tıklık otomatik test, bağlantında gerçekten çalışan yöntemi bulur ve seçer.
 - **Kendi kendini onarır.** Bağlantılar başarısız olmaya başlarsa çalışan yöntemi kendisi bulur ve kullandığın her ağ için en iyisini hatırlar.
 - **Diğer sitelere nazik davranır.** Listeye bir tarayıcı eklersen tam yöntem yalnızca gereken sitelere uygulanır. Diğer siteler, kendi hattında ölçülen hafif bir yöntemle açılır; tasarımları, fotoğrafları ve videoları yüklenmeye devam eder.
+- **Bağlantının halini gösterir.** Gecikme, dalgalanma, paket kaybı, DNS ve kesintiler ölçülür, sade cümlelerle açıklanır ve bilgisayarında geçmiş olarak saklanır. Hangi programların ağı kullandığını da görebilirsin.
 - **Evinle paylaşır.** Ev ağındaki telefon, tablet ve diğer cihazlar Discord'a bilgisayarın üzerinden erişebilir; bilgisayar Ethernet kablosuyla bağlı, Wi-Fi'ı olmayan bir masaüstü olsa bile.
 - **Tek dosyayla kurulur.** Setup programını indirip çalıştırman yeterli, WinDivert sürücüsü içindedir. Yeni sürümün Setup'ı eski sürümü kendisi kaldırır, ayarlarını korur ve yenisini kurar.
 - **Tamamen açık kaynaktır.** Kod MIT lisanslıdır, harici kütüphane kullanılmaz.
@@ -43,6 +44,9 @@
 | Sahte kesinti koruması | Ağın araya soktuğu sahte bağlantı kesme (RST) paketlerini tanır, gerçek sunucu yanıt verene kadar bekletir |
 | Hız testi | İndirme, yükleme, ping ve dalgalanma ölçümü. Son 10 sonuç saklanır, koruma açık ve kapalıyken fark tek tıkla karşılaştırılır |
 | Canlı Discord gecikmesi | Bağlantı sekmesinde Discord'a olan ping, dalgalanma ve kayıp küçük bir grafikle gösterilir |
+| Ağ izleme | Gecikme, dalgalanma, paket kaybı, DNS ve kesintileri ölçer, nedenleriyle birlikte bir puan verir; sorunun evde mi, sağlayıcıda mı, DNS'te mi, yoksa tek bir sunucuda mı olduğunu sade bir dille söyler |
+| Bağlantı geçmişi | Günlük, haftalık, aylık ya da seçtiğin tarihler için grafikler, önceki dönemle karşılaştırma, gün tablosu ve olay akışı |
+| Program trafiği | Ağı kullanan programları bağlantılarıyla ve Windows izin verdiğinde ölçülen miktarlarla listeler. Yalnızca gösterir, hiçbir şeyi engellemez ya da kapatmaz |
 | Kendi kendini onaran koruma | Hedef bağlantıların başarılı olup olmadığını izler. Art arda başarısız olursa arka planda yeniden test eder ve çalışan yönteme geçer |
 | Diğer sitelerde hafif yöntem | Listedeki bir tarayıcının açtığı, listende olmayan sitelere hattında çalışan en hafif yöntem uygulanır. Bir site sorun çıkarırsa yalnızca o siteye farklı davranılır |
 | Ağa göre profil | Her Wi-Fi veya ağ için en iyi yöntemi hatırlar, ağlar arasında geçince kendiliğinden değiştirir |
@@ -114,7 +118,42 @@ Bazı DPI cihazları bağlantıyı, sunucudan geliyormuş gibi görünen sahte b
 
 ### Canlı Discord gecikmesi
 
-Panel açık ve **Bağlantı** sekmesi görünürken iki saniyede bir `gateway.discord.gg` adresine ping atılır; ortanca gecikme, dalgalanma ve kayıp gösterilir. Panel kapalıyken ölçüm yapılmaz. Sesli sohbet sunucuları bölgeye göre değiştiğinden Discord'un ses ekranındaki ping farklı olabilir.
+Panel açık ve **Bağlantı** sekmesi görünürken iki saniyede bir `gateway.discord.gg` adresine ping atılır; ortanca gecikme, dalgalanma ve kayıp gösterilir. Panel kapalıyken bu grafik güncellenmez. Sesli sohbet sunucuları bölgeye göre değiştiğinden Discord'un ses ekranındaki ping farklı olabilir.
+
+### Ağ izleme
+
+**Ağ → Durum** bağlantının ne halde olduğunu gösterir. Uygulama çalışırken modemine, Cloudflare DNS'e (`1.1.1.1`), Google DNS'e (`8.8.8.8`), bir dış sunucuya (değiştirmezsen `gateway.discord.gg`) ve yazdıysan kendi seçtiğin bir adrese küçük birer ping gönderir. Dakikada bir de Windows'un kullandığı DNS sunucusuna tek bir sorgu gönderip süresini ölçer. Aralık 5, 10, 30 veya 60 saniye olabilir; varsayılan 10'dur.
+
+Puan son on dakikayı kapsar. 100'den başlar ve yalnızca ölçülen değerler yüzünden düşer:
+
+| Ölçülen değer | Düşen puan |
+|---|---|
+| Ortalama gecikme | 40 ms'ye kadar yok, 250 ms ve üstünde 25 |
+| Dalgalanma | 5 ms'ye kadar yok, 60 ms ve üstünde 20 |
+| Paket kaybı | %10 ve üstünde 35 |
+| Tutarlılık (olağan değerden uzak ölçümlerin payı) | %5'e kadar yok, %30 ve üstünde 10 |
+| Kesintiler | her biri için 5, ayrıca bağlantısız geçen sürenin payı |
+
+Gecikme ve dalgalanma, iki genel DNS sunucusundan hızlı olanından alınır. Hiç yanıt vermeyen bir sunucu, diğeri çalışırken hesaba katılmaz; böylece engellenmiş tek bir sunucu puanı düşürmez. Kesinti ancak art arda üç başarısız turdan sonra sayılır. Uyku ve saat değişikliği kesinti olarak değil, duraklama olarak kaydedilir.
+
+Bir saatlik ölçümden sonra değerler o ağın normaliyle karşılaştırılır. Uygulama; olağandışı yüksek gecikmeyi, paket kaybını, kararsız hattı, yavaş ya da yanıt vermeyen DNS'i, geri kalan her şey yolundayken yavaşlayan tek bir sunucuyu ve bağlantının günün hangi saatinde tekrar tekrar kötüleştiğini haber verir. Sebebin evin içinde mi, dışında mı olduğuna modeminin nasıl yanıt verdiğine bakarak karar verir.
+
+**Ayarlar → Ağ izleme → Bağlantıyı ölç** ile kapatılır. Sunucular, aralık ve geçmişin saklanma süresi **Sunucular ve geçmiş** altındadır.
+
+### Bağlantı geçmişi
+
+**Ağ → Geçmiş** dakikada bir kayıt tutar: ortalama, en düşük ve en yüksek gecikme, dalgalanma, paket kaybı, DNS süresi, kesintiler ve puan. Bir güne, 7 güne, 30 güne ya da seçtiğin tarihlere bakabilirsin; oklar önceki ve sonraki döneme geçer. Grafikler, önceki dönemle karşılaştırma, gün tablosu ve olay akışı (bağlantının kesilmesi ve geri gelmesi, yüksek gecikme, paket kaybı, DNS hatası, kararsızlık) neyin ne zaman olduğunu gösterir.
+
+Kayıtlar bilgisayarındaki küçük metin dosyalarıdır, günde yaklaşık 100 KB yer kaplar ve varsayılan olarak 90 gün saklanır (7, 30, 90 veya 180). Eski günler kendiliğinden silinir, bozuk satırlar atlanır, **Geçmişi sil** hepsini kaldırır. Kendi yazdığın adres ve ağının adı bu dosyalara yazılmaz. Kayıt yalnızca uygulama tepsideyken ya da paneli açıkken tutulur; Windows servisi tek başına ölçüm yapmaz.
+
+### Program trafiği
+
+**Ağ → Trafik** ağı kullanan programları listeler: ad, işlem numarası (PID), dosya konumu, uzak adres ve port, protokol ve bağlantı durumu. Ada, adrese, porta ya da işlem numarasına göre arayabilir, etkin veya arka plandaki programları süzebilir, bir programı açıp tüm bağlantılarını görebilirsin. Açık penceresi olmayan ve geçici klasörden çalışan programlar işaretlenir, çünkü beklenmedik etkinlik genellikle orada görülür. İşaret bir ipucudur, hüküm değil.
+
+- **Tahmin değil, ölçüm.** Program başına miktarlar Windows'un kendi ağ olaylarından (ETW) gelir; TCP ve UDP verisini paket başlıkları olmadan sayar. Üstteki toplamlar ağ bağdaştırıcından gelir ve başlıkları da içerir, bu yüzden biraz daha yüksektir.
+- Windows bu ölçüme izin vermezse, örneğin başka bir araç izleme oturumlarını doldurduysa ya da Windows 32 bit ise, bağlantılar ve toplamlar yine gösterilir, uygulama da program miktarlarının alınamadığını söyler.
+- Miktarlar sekmeyi açtığında sıfırdan başlar, sekmeden çıkınca ölçüm durur.
+- Bu sayfa yalnızca gösterir. Program kapatmaz, bağlantı engellemez, güvenlik duvarı kuralı değiştirmez.
 
 ### Ağa göre profil
 
@@ -198,7 +237,7 @@ Panelde sağlayıcını seçtiğinde yöntemler aşağıdaki sırayla denenir ve
 
 ### Setup ile (önerilen)
 
-1. [Releases](../../releases) sayfasından `EclipseConnection-Setup-1.4.0.exe` dosyasını indir ve çalıştır.
+1. [Releases](../../releases) sayfasından `EclipseConnection-Setup-1.5.0.exe` dosyasını indir ve çalıştır.
 2. Yönetici iznini onayla ve **Kur**'a bas.
 3. **Aç**'a, ardından güç düğmesine bas. İlk kullanımda **En iyi yöntemi otomatik bul** düğmesine basman önerilir.
 
@@ -235,9 +274,10 @@ Depoyu **Code → Download ZIP** ile indirip çıkar ya da `git clone` ile klonl
 | **Yöntemler** | Tüm yöntemler, test sonuçları, **EN İYİ** ve **ÖNERİLEN** etiketleri, derin tarama, özel yöntem düzenleyicisi |
 | **Programlar** | Tünellenen programlar. Her biri tek tıkla açılıp kapatılır, yenileri eklenir |
 | **Hız** | İnternet hız testi, koruma açık/kapalı karşılaştırması ve son sonuçlar |
-| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, sahte kesinti koruması, ağ profilleri, DNS, yakın medya sunucuları, QUIC, ses koruması, hafif yöntem, ev ağı paylaşımı, güncellemeler, bağlantı raporu, günlük kayıtları |
+| **Ağ** | Puanıyla birlikte bağlantı durumu, grafikli ve olaylı geçmiş, ağı kullanan programlar |
+| **Ayarlar** | Dil, başlangıç, servis, kendini onarma, sahte kesinti koruması, ağ profilleri, DNS, yakın medya sunucuları, QUIC, ses koruması, hafif yöntem, ev ağı paylaşımı, ağ izleme, güncellemeler, bağlantı raporu, günlük kayıtları |
 
-Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+5` sekmeler arasında geçiş yapar.
+Paneli kapatmak uygulamayı kapatmaz, uygulama tepside çalışmaya devam eder. Tamamen çıkmak için tepsi simgesine sağ tıklayıp **Çıkış**'ı seç. Panel açıkken `Ctrl+1`…`Ctrl+6` sekmeler arasında geçiş yapar.
 
 ### Başka bir program eklemek
 
@@ -278,7 +318,7 @@ Dil Windows'tan alınır: Windows Türkçe veya İspanyolca ise o dil kullanıl�
 
 **Ayarlar → Uygulamalar → Yüklü uygulamalar** listesinden **Eclipse Connection**'ı kaldır ya da `C:\Program Files\Eclipse Connection` klasöründeki `Uninstaller.exe` dosyasını çalıştır.
 
-Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kısayolları, program dosyalarını ve WinDivert sürücü kaydını siler. **Ayarlarımı sakla** seçeneğini açmazsan ayarların da silinir. Program klasörüne kendin koyduğun dosyalara dokunulmaz.
+Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kısayolları, program dosyalarını ve WinDivert sürücü kaydını siler. **Ayarlarımı sakla** seçeneğini açmazsan ayarların ve bağlantı geçmişin de silinir. Program klasörüne kendin koyduğun dosyalara dokunulmaz.
 
 `Uninstaller.exe --quiet` ayarlar dahil her şeyi sormadan kaldırır.
 
@@ -292,9 +332,9 @@ Kaldırıcı servisi, başlangıç görevini, güvenlik duvarı kuralını, kıs
 - Çıktı `build\` klasörüne yazılır: uygulama, `Uninstaller.exe` ve bu ikisini içeren `EclipseConnection-Setup.exe`. WinDivert 2.2.2 resmi GitHub sürümünden indirilir, `scripts/windivert.ps1` içindeki sabit SHA-256 değerleriyle karşılaştırılır ve `build\x64` ile `build\x86` klasörlerine konur.
 - Sürüm numarası yalnızca `src/Version.cs` dosyasında yazar.
 - `build\` klasöründen doğrudan çalıştırmak için `WinDivert.dll` ve `WinDivert64.sys` (32 bit Windows'ta `x86` klasöründeki `WinDivert32.sys`) dosyalarını exe'nin yanına kopyala. Güvenlik nedeniyle **Windows servisi** ve **Windows ile başlat** yalnızca `Program Files` altına kurulmuş uygulamada açılabilir, çünkü bu özellikler uygulamayı yönetici yetkisiyle başlatır.
-- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-Setup-1.4.0.exe` dosyasını üretir ve SHA-256 özetini yazar.
+- `-Package` parametresi dağıtıma hazır `dist\EclipseConnection-Setup-1.5.0.exe` dosyasını üretir ve SHA-256 özetini yazar.
 - Derleme, Windows ile gelen .NET Framework derleyicisini (`csc.exe`, C# 5) kullanır.
-- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.4.0` gibi) gönderildiğinde Setup, GitHub Releases'a otomatik yüklenir.
+- `.github/workflows/build.yml` her gönderimde derler. `v` ile başlayan bir etiket (`v1.5.0` gibi) gönderildiğinde Setup, GitHub Releases'a otomatik yüklenir.
 
 ### Proje yapısı
 
@@ -310,7 +350,14 @@ src/Host.cs        Motoru kendini onarma, ağ profilleri ve paylaşımla çalı�
 src/Strategy.cs    Yöntemler ve sağlayıcı önerileri
 src/Prober.cs      Otomatik test ve derin tarama
 src/SpeedTest.cs   İnternet hız testi
-src/Latency.cs     Canlı Discord gecikmesi
+src/Latency.cs     Gecikme ölçümü ve canlı Discord gecikmesi
+src/Monitor.cs     Ağ izleme: sunucular, ölçüm turları, ayarlar
+src/Tracker.cs     Kesinti, yüksek gecikme, kayıp ve DNS sorunlarını saptar
+src/Quality.cs     İstatistikler ve bağlantı puanı
+src/Insight.cs     Ölçümleri ve olayları cümlelere çevirir
+src/History.cs     Bağlantı geçmişi dosyaları, özetler ve tekrarlayan düzenler
+src/Traffic.cs     Ağı kullanan programlar ve bağlantıları
+src/TrafficTrace.cs Windows ağ olaylarından program başına ölçülen trafik
 src/Report.cs      Bağlantı raporu
 src/Network.cs     Ağ tanıma ve ağa göre profiller
 src/Lan.cs         Ev ağı paylaşımı: DNS sunucusu ve SNI aktarıcı
@@ -370,16 +417,17 @@ Panelde gösterilen hata kodu nedeni belirtir: `577` sürücü imzası doğrulan
 `1275` hatasında önce antivirüsünün `WinDivert64.sys` dosyasını engelleyip karantinaya almadığına bak. Almadıysa nedeni, Microsoft'un Windows 11'e kademeli olarak getirdiği [sürücü politikası](https://support.microsoft.com/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) olabilir: bu politika yalnızca Microsoft'un kendi programı üzerinden imzalanmış sürücüleri kabul eder, WinDivert 2.2.2 ise eski usulle imzalıdır. Politikanın uygulandığı bilgisayarlarda WinDivert kullanan hiçbir araç başlayamaz ([WinDivert 414 numaralı bildirim](https://github.com/basil00/WinDivert/issues/414)). Windows'ta tek bir sürücü için istisna yoktur ve yeni imzayı taşıyan bir WinDivert sürümü henüz çıkmadı; bu yüzden uygulama bunu kendisi çözemez. Bağlantı raporu, politikanın bilgisayarında kapalı mı, yalnızca izlemede mi, yoksa uygulanıyor mu olduğunu gösterir.
 
 **Ayarlar ve günlükler nerede?**
-`%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`, `setup.log`. Bu klasöre yalnızca yöneticiler yazabilir.
+`%ProgramData%\Eclipse Connection` klasöründe: `config.ini`, `panel.log`, `service.log`, `setup.log` ve bağlantı geçmişini tutan `history` klasörü. Bu klasöre yalnızca yöneticiler yazabilir.
 
 ## Güvenlik ve gizlilik
 
-- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, hafif yöntem ölçülürken (açılıştan sonra ve yaklaşık altı saatte bir) ve otomatik test, derin tarama, kendini onarma ile bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları, — yalnızca **Yakın medya sunucuları** ile birlikte **Tüm DNS sorgularını şifrele** ya da **Ev ağı paylaşımı** açıkken ve bağlantı raporu sırasında — yaklaşık altı saatte bir dört DoH sağlayıcısının on bilinen medya sunucusuyla karşılaştırılması, panelin **Bağlantı** sekmesi açıkken `gateway.discord.gg` adresine atılan ping, — yalnızca sen başlatırsan — `speed.cloudflare.com` ile yapılan hız testi ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir. Hız testinde Cloudflare, ziyaret ettiğin her site gibi IP adresini görür; sonuçlar yalnızca bilgisayarında saklanır.
+- Telemetri, reklam ya da uzak sunucu yoktur. Uygulamanın kendi başına kurduğu bağlantılar yalnızca seçtiğin DoH sağlayıcısına (ulaşılamazsa Quad9 ve Yandex'in alternatif portlarına) giden DNS sorguları, hafif yöntem ölçülürken (açılıştan sonra ve yaklaşık altı saatte bir) ve otomatik test, derin tarama, kendini onarma ile bağlantı raporu sırasında Discord'a yapılan deneme bağlantıları, — yalnızca **Yakın medya sunucuları** ile birlikte **Tüm DNS sorgularını şifrele** ya da **Ev ağı paylaşımı** açıkken ve bağlantı raporu sırasında — yaklaşık altı saatte bir dört DoH sağlayıcısının on bilinen medya sunucusuyla karşılaştırılması, panelin **Bağlantı** sekmesi açıkken `gateway.discord.gg` adresine atılan ping, — **Bağlantıyı ölç** açıkken — modemine, `1.1.1.1`, `8.8.8.8`, `gateway.discord.gg` ya da seçtiğin sunucuya ve kendi yazdığın adrese giden küçük pingler ile dakikada bir `www.msftconnecttest.com` için yapılan DNS sorgusu, — yalnızca sen başlatırsan — `speed.cloudflare.com` ile yapılan hız testi ve — yalnızca sen izin verirsen — güncelleme denetimi için `api.github.com` adresine yapılan tek bir istektir. Hız testinde Cloudflare, ziyaret ettiğin her site gibi IP adresini görür; sonuçlar yalnızca bilgisayarında saklanır.
 - **Yakın medya sunucuları** kullanılırken, listende olmayan adlar seçtiğin sağlayıcı yerine dört DoH sağlayıcısından bir başkasına sorulabilir. Yalnızca kendi seçimini kullanmak istersen bu ayarı kapat.
 - Ev ağı paylaşımı varsayılan olarak kapalıdır. Açıkken yalnızca özel adreslerde dinler, yalnızca aynı yerel alt ağdaki cihazlara yanıt verir, yalnızca listendeki alan adlarını aktarır ve Windows güvenlik duvarı kuralı uygulamayla, yerel alt ağla ve özel ağlarla sınırlıdır.
 - Uygulama `Program Files` altına, ayarlar ise yalnızca yöneticilerin yazabildiği bir klasöre kurulur. Böylece yetkisiz bir kullanıcı yönetici olarak çalışan dosyaları değiştiremez.
 - Setup, kurduğu her dosyayı sabit bir SHA-256 değeriyle karşılaştırır, doğrudan `Program Files` içine yazar ve geçici klasörden hiçbir şey çalıştırmaz. .NET Framework'ü indirmesi gerekirse önce Microsoft imzasını doğrular.
 - Paket motoru giden paketlerden yalnızca yukarıda sayılanları yakalar. Gelen trafik, uzaklık (TTL) ölçümü ve bağlantı sağlığı için kopyası üzerinden okunur. Tek istisna sahte kesinti korumasıdır: 443 ve 80 numaralı portlardan gelen RST paketleri denetlenir, sahte olanlar en fazla 1,5 saniye bekletilir ya da düşürülür, diğerleri değiştirilmeden iletilir. İçinde veri taşıyan gelen paketler hiçbir zaman bekletilmez ya da değiştirilmez. Kendi oluşturduğu paketleri tekrar yakalamamak için filtre `!impostor` koşulunu kullanır.
+- Bağlantı geçmişi bilgisayarında kalır, hiçbir yere gönderilmez. Program trafiği yalnızca sekmesi açıkken okunur ve kaydedilmez.
 - Bağlantı raporu yerel IP adresi, bilgisayar adı veya kullanıcı adı içermez. Günlükler ve kayıtlı ağ adları bilgisayarında kalır.
 
 ## Lisans

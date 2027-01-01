@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Threading.Tasks;
 
 namespace EclipseConnection
 {
@@ -37,39 +38,146 @@ namespace EclipseConnection
 
     internal static class LatencyProbe
     {
-        public static int Icmp(IPAddress ip, int timeout)
+        public const int Lost = -1;
+        public const int None = -2;
+
+        public static async Task<int> IcmpAsync(IPAddress ip, int timeout)
         {
             try
             {
                 using (Ping ping = new Ping())
                 {
-                    PingReply reply = ping.Send(ip, timeout, new byte[32]);
-                    return reply != null && reply.Status == IPStatus.Success ? (int)reply.RoundtripTime : -1;
+                    PingReply reply = await ping.SendPingAsync(ip, timeout, new byte[32]).ConfigureAwait(false);
+                    return reply != null && reply.Status == IPStatus.Success ? (int)reply.RoundtripTime : Lost;
                 }
             }
             catch (Exception)
             {
-                return -1;
+                return Lost;
             }
         }
 
-        public static int Tcp(IPAddress ip, int port, int timeout)
+        public static async Task<int> TcpAsync(IPAddress ip, int port, int timeout)
         {
             try
             {
                 using (TcpClient tcp = new TcpClient(ip.AddressFamily))
                 {
                     Stopwatch sw = Stopwatch.StartNew();
-                    IAsyncResult ar = tcp.BeginConnect(ip, port, null, null);
-                    if (!ar.AsyncWaitHandle.WaitOne(timeout)) return -1;
-                    tcp.EndConnect(ar);
+                    Task connect = tcp.ConnectAsync(ip, port);
+                    if (await Task.WhenAny(connect, Task.Delay(timeout)).ConfigureAwait(false) != connect)
+                    {
+                        Task quiet = connect.ContinueWith(delegate(Task t) { GC.KeepAlive(t.Exception); }, TaskContinuationOptions.OnlyOnFaulted);
+                        return Lost;
+                    }
+                    await connect.ConfigureAwait(false);
                     return (int)Math.Round(sw.Elapsed.TotalMilliseconds);
                 }
             }
             catch (Exception)
             {
-                return -1;
+                return Lost;
             }
+        }
+
+        public static int Icmp(IPAddress ip, int timeout)
+        {
+            return IcmpAsync(ip, timeout).GetAwaiter().GetResult();
+        }
+
+        public static int Tcp(IPAddress ip, int port, int timeout)
+        {
+            return TcpAsync(ip, port, timeout).GetAwaiter().GetResult();
+        }
+    }
+
+    internal sealed class EchoTarget
+    {
+        const int Timeout = 1500;
+        const int ResolveLimit = 4000;
+        const int ResolveMinutes = 10;
+
+        readonly string host;
+        readonly int port;
+        readonly int retrySeconds;
+        readonly bool systemNames;
+        readonly bool literal;
+        IPAddress address;
+        DateTime expires = DateTime.MinValue;
+        DateTime retry = DateTime.MinValue;
+        bool icmpWorks;
+        bool useTcp;
+
+        public EchoTarget(string host, int port, int retrySeconds, bool systemNames)
+        {
+            this.host = host;
+            this.port = port;
+            this.retrySeconds = retrySeconds;
+            this.systemNames = systemNames;
+            literal = IPAddress.TryParse(host, out address);
+        }
+
+        public bool Answered
+        {
+            get { return icmpWorks || useTcp; }
+        }
+
+        static IPAddress Pick(IEnumerable<IPAddress> list)
+        {
+            IPAddress other = null;
+            foreach (IPAddress a in list)
+            {
+                if (a.AddressFamily == AddressFamily.InterNetwork) return a;
+                if (other == null) other = a;
+            }
+            return other;
+        }
+
+        async Task<IPAddress> Resolve(string dns)
+        {
+            bool local = systemNames && LocalNames.Match(host, LocalNames.Suffixes());
+            if (!local)
+            {
+                using (DohClient doh = new DohClient(dns))
+                {
+                    byte[] reply = await doh.ResolveAsync(DnsMsg.BuildQuery(host, 1), ResolveLimit, true).ConfigureAwait(false);
+                    IPAddress found = Pick(DnsMsg.Addresses(reply, 1));
+                    if (found != null || !systemNames) return found;
+                }
+            }
+            try
+            {
+                return Pick(await Dns.GetHostAddressesAsync(host).ConfigureAwait(false));
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        public async Task<int> MeasureAsync(string dns)
+        {
+            if (!literal && (address == null || DateTime.UtcNow > expires))
+            {
+                if (address == null && DateTime.UtcNow < retry) return LatencyProbe.None;
+                IPAddress fresh = await Resolve(dns).ConfigureAwait(false);
+                if (fresh == null && address == null)
+                {
+                    retry = DateTime.UtcNow.AddSeconds(retrySeconds);
+                    return LatencyProbe.None;
+                }
+                if (fresh != null) address = fresh;
+                expires = DateTime.UtcNow.AddMinutes(ResolveMinutes);
+            }
+            int ms = useTcp
+                ? await LatencyProbe.TcpAsync(address, port, Timeout).ConfigureAwait(false)
+                : await LatencyProbe.IcmpAsync(address, Timeout).ConfigureAwait(false);
+            if (useTcp) return ms;
+            if (ms >= 0) icmpWorks = true;
+            if (ms >= 0 || icmpWorks) return ms;
+            ms = await LatencyProbe.TcpAsync(address, port, Timeout).ConfigureAwait(false);
+            if (ms >= 0) useTcp = true;
+            return ms;
         }
     }
 
@@ -77,15 +185,11 @@ namespace EclipseConnection
     {
         public const string Host = "gateway.discord.gg";
         public const int Window = 30;
-        const int Timeout = 1500;
         const int Port = 443;
 
         readonly object gate = new object();
         readonly List<int> samples = new List<int>();
-        IPAddress target;
-        DateTime expires = DateTime.MinValue;
-        bool icmpWorks;
-        bool useTcp;
+        EchoTarget target = new EchoTarget(Host, Port, 0, false);
 
         public int[] Samples
         {
@@ -103,10 +207,7 @@ namespace EclipseConnection
             lock (gate)
             {
                 samples.Clear();
-                target = null;
-                expires = DateTime.MinValue;
-                icmpWorks = false;
-                useTcp = false;
+                target = new EchoTarget(Host, Port, 0, false);
             }
         }
 
@@ -119,32 +220,12 @@ namespace EclipseConnection
             }
         }
 
-        static IPAddress Resolve(string dns)
-        {
-            using (DohClient doh = new DohClient(dns))
-            {
-                List<IPAddress> list = DnsMsg.Addresses(doh.Query(DnsMsg.BuildQuery(Host, 1), 4000), 1);
-                return list.Count > 0 ? list[0] : null;
-            }
-        }
-
         public void Measure(string dns)
         {
-            if (target == null || DateTime.UtcNow > expires)
-            {
-                IPAddress fresh = Resolve(dns);
-                if (fresh == null && target == null) return;
-                if (fresh != null) target = fresh;
-                expires = DateTime.UtcNow.AddMinutes(10);
-            }
-            int ms = useTcp ? LatencyProbe.Tcp(target, Port, Timeout) : LatencyProbe.Icmp(target, Timeout);
-            if (ms >= 0 && !useTcp) icmpWorks = true;
-            if (ms < 0 && !useTcp && !icmpWorks)
-            {
-                ms = LatencyProbe.Tcp(target, Port, Timeout);
-                if (ms >= 0) useTcp = true;
-            }
-            Add(ms);
+            EchoTarget now;
+            lock (gate) now = target;
+            int ms = now.MeasureAsync(dns).GetAwaiter().GetResult();
+            if (ms != LatencyProbe.None) Add(ms);
         }
     }
 }

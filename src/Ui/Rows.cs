@@ -78,6 +78,41 @@ namespace EclipseConnection
         }
     }
 
+    internal sealed class MetricStrip : Canvas
+    {
+        readonly string[] captions;
+        string[] values;
+
+        public MetricStrip(params string[] captions)
+        {
+            this.captions = captions;
+            values = Array.ConvertAll<string, string>(captions, delegate { return "—"; });
+            Height = Theme.S(54);
+        }
+
+        public void Show(params string[] texts)
+        {
+            values = texts;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(BackColor);
+            Theme.Smooth(g);
+            Theme.FillRound(g, Theme.Surface, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), Theme.F(10));
+            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            for (int i = 0; i < captions.Length && i < values.Length; i++)
+            {
+                int x = Width * i / captions.Length;
+                int w = Width * (i + 1) / captions.Length - x;
+                Theme.DrawText(g, captions[i], Theme.Font(8f, false), new Rectangle(x, Theme.S(7), w, Theme.S(17)), Theme.Muted, flags);
+                Theme.DrawText(g, values[i], Theme.Font(11f, true), new Rectangle(x, Theme.S(24), w, Theme.S(22)), Theme.Text, flags);
+            }
+        }
+    }
+
     internal sealed class StrategyRow : Canvas
     {
         public Strategy Item;

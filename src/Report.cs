@@ -262,6 +262,14 @@ namespace EclipseConnection
             }
         }
 
+        static string History()
+        {
+            DateTime now = DateTime.UtcNow;
+            HistoryBucket day = HistoryMath.Total(HistoryStore.Default().Read(now.AddDays(-1), now).Minutes, now.AddDays(-1), now);
+            if (day.Minutes == 0) return Lang.T("rep.history.none");
+            return Lang.F("rep.history.value", Math.Round(day.Score), Spans.Ms(day.Avg), Spans.Percent(day.Loss), day.Cuts, Spans.Text(day.Minutes * 60));
+        }
+
         public static string Build(AppConfig cfg, bool serviceMode, StatusSnapshot last, Action<string> progress, Func<bool> cancelled)
         {
             Writer w = new Writer();
@@ -313,6 +321,7 @@ namespace EclipseConnection
                 SpeedRecord sp = cfg.Speeds[0];
                 w.Item(Lang.T("rep.speed"), Lang.F("rep.speed.v", sp.Down.ToString("0.0", CultureInfo.InvariantCulture), sp.Up.ToString("0.0", CultureInfo.InvariantCulture), sp.Ping, sp.Time, OnOff(sp.Protected)));
             }
+            w.Item(Lang.T("rep.history"), History());
 
             w.Title(Lang.T("rep.dnstitle"));
             progress(Lang.T("rep.p.dns"));

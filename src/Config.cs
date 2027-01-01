@@ -295,6 +295,11 @@ namespace EclipseConnection
         public string UpdateLast = "";
         public string UpdateLatest = "";
         public bool LanShare;
+        public bool Monitor = true;
+        public int MonitorSeconds = MonitorSettings.DefaultSeconds;
+        public string MonitorHost = DefaultMonitorHost;
+        public string MonitorOwn = "";
+        public int HistoryDays = MonitorSettings.DefaultDays;
         public string StrategyNet = "";
         public string Best = "";
         public string Tested = "";
@@ -307,6 +312,7 @@ namespace EclipseConnection
         public List<SpeedRecord> Speeds = new List<SpeedRecord>();
 
         public const int MaxNetworks = 24;
+        public const string DefaultMonitorHost = LatencyMonitor.Host;
 
         public NetworkProfile NetworkFor(string id)
         {
@@ -424,6 +430,12 @@ namespace EclipseConnection
             return list;
         }
 
+        static string HostOr(string v, string fallback)
+        {
+            string host;
+            return HostText.Clean(v, out host) ? host : fallback;
+        }
+
         internal static string Clean(string v)
         {
             return (v ?? "").Replace("\r", " ").Replace("\n", " ").Replace("|", " ").Trim();
@@ -501,6 +513,11 @@ namespace EclipseConnection
                     case "updatelast": c.UpdateLast = v; break;
                     case "updatelatest": c.UpdateLatest = v; break;
                     case "lanshare": c.LanShare = Flag(v); break;
+                    case "monitor": c.Monitor = Flag(v); break;
+                    case "monitorseconds": c.MonitorSeconds = MonitorSettings.Pick(Int(v, 0), MonitorSettings.SecondChoices, MonitorSettings.DefaultSeconds); break;
+                    case "monitorhost": c.MonitorHost = HostOr(v, DefaultMonitorHost); break;
+                    case "monitorown": c.MonitorOwn = HostOr(v, ""); break;
+                    case "historydays": c.HistoryDays = MonitorSettings.Pick(Int(v, 0), MonitorSettings.DayChoices, MonitorSettings.DefaultDays); break;
                     case "strategynet": c.StrategyNet = v; break;
                     case "best": c.Best = v; break;
                     case "tested": c.Tested = v; break;
@@ -572,6 +589,11 @@ namespace EclipseConnection
             sb.Append("updatelast=").Append(Clean(UpdateLast)).Append('\n');
             sb.Append("updatelatest=").Append(Clean(UpdateLatest)).Append('\n');
             sb.Append("lanshare=").Append(LanShare ? 1 : 0).Append('\n');
+            sb.Append("monitor=").Append(Monitor ? 1 : 0).Append('\n');
+            sb.Append("monitorseconds=").Append(MonitorSeconds.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            sb.Append("monitorhost=").Append(Clean(MonitorHost)).Append('\n');
+            sb.Append("monitorown=").Append(Clean(MonitorOwn)).Append('\n');
+            sb.Append("historydays=").Append(HistoryDays.ToString(CultureInfo.InvariantCulture)).Append('\n');
             sb.Append("strategynet=").Append(Clean(StrategyNet)).Append('\n');
             sb.Append("best=").Append(Clean(Best)).Append('\n');
             sb.Append("tested=").Append(Clean(Tested)).Append('\n');

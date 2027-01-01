@@ -44,14 +44,29 @@ namespace EclipseConnection
         bool pinging;
         string pingNetwork = "";
 
+        readonly TrafficWatch trafficWatch = new TrafficWatch();
+        public readonly NetMonitor Monitor;
+        public TrafficSnapshot Traffic;
+        bool monitoring;
+        bool sampling;
+        int trafficRun;
+
+        public event EventHandler MonitorChanged;
+        public event EventHandler TrafficChanged;
         public event EventHandler SpeedChanged;
         public event EventHandler LatencyChanged;
         public event EventHandler Changed;
         public event EventHandler LanguageChanged;
 
-        public Controller(Control ui)
+        public Controller(Control ui) : this(ui, HistoryStore.Default())
+        {
+        }
+
+        internal Controller(Control ui, HistoryStore history)
         {
             this.ui = ui;
+            Monitor = new NetMonitor(history);
+            Monitor.Updated += delegate { Post(delegate { Fire(MonitorChanged); }); };
             Config = AppConfig.Load();
             configStamp = Paths.Stamp(Paths.Config);
             Runtime = new Runtime();
@@ -89,10 +104,14 @@ namespace EclipseConnection
             }
         }
 
+        void Fire(EventHandler h)
+        {
+            if (h != null) h(this, EventArgs.Empty);
+        }
+
         public void Raise()
         {
-            EventHandler h = Changed;
-            if (h != null) h(this, EventArgs.Empty);
+            Fire(Changed);
         }
 
         void Post(MethodInvoker action)
@@ -199,6 +218,7 @@ namespace EclipseConnection
                     {
                         Config = fresh;
                         configStamp = freshStamp;
+                        ApplyMonitor();
                         changed = true;
                     }
                     if (net != null)
@@ -307,9 +327,105 @@ namespace EclipseConnection
             }
         }
 
+        public void StartMonitor()
+        {
+            monitoring = true;
+            ThreadPool.QueueUserWorkItem(delegate { TrafficTrace.Sweep(); });
+            ApplyMonitor();
+        }
+
+        void ApplyMonitor()
+        {
+            if (monitoring) Monitor.Apply(MonitorSettings.From(Config));
+        }
+
+        public void SetMonitor(bool on)
+        {
+            Config.Monitor = on;
+            Save(false);
+        }
+
+        public void StopWatching()
+        {
+            monitoring = false;
+            trafficWatch.Dispose();
+            Monitor.Dispose();
+        }
+
+        public void LoadHistory(DateTime fromUtc, DateTime toUtc, Action<HistorySlice, int, long> done)
+        {
+            HistoryStore store = Monitor.Store;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                int days;
+                long bytes;
+                HistorySlice slice = store.Read(fromUtc, toUtc);
+                store.Measure(out days, out bytes);
+                Post(delegate { done(slice, days, bytes); });
+            });
+        }
+
+        public void ClearHistory(Action<string> done)
+        {
+            HistoryStore store = Monitor.Store;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string error = null;
+                try
+                {
+                    store.Clear();
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+                Post(delegate { done(error); });
+            });
+        }
+
+        public void TrafficTick()
+        {
+            if (sampling) return;
+            sampling = true;
+            int run = trafficRun;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                TrafficSnapshot s = null;
+                try
+                {
+                    s = trafficWatch.Sample();
+                }
+                catch (Exception ex)
+                {
+                    Log.Write(Lang.F("log.traffic", ex.Message));
+                }
+                Post(delegate
+                {
+                    sampling = false;
+                    if (run != trafficRun)
+                    {
+                        ThreadPool.QueueUserWorkItem(delegate { trafficWatch.Stop(); });
+                        return;
+                    }
+                    if (s == null) return;
+                    Traffic = s;
+                    Fire(TrafficChanged);
+                });
+            });
+        }
+
+        public void TrafficStop()
+        {
+            if (Traffic == null && !sampling) return;
+            trafficRun++;
+            Traffic = null;
+            if (!sampling) ThreadPool.QueueUserWorkItem(delegate { trafficWatch.Stop(); });
+        }
+
         public void Save(bool reload)
         {
             if (!Store(true)) return;
+            ApplyMonitor();
             if (reload && Runtime.Running)
             {
                 Work(Lang.T("busy.apply"), delegate { Runtime.Apply(Config); }, Lang.T("done.apply"));
@@ -405,17 +521,11 @@ namespace EclipseConnection
                 Post(delegate
                 {
                     pinging = false;
-                    EventHandler h = LatencyChanged;
-                    if (h != null) h(this, EventArgs.Empty);
+                    Fire(LatencyChanged);
                 });
             });
         }
 
-        void RaiseSpeed()
-        {
-            EventHandler h = SpeedChanged;
-            if (h != null) h(this, EventArgs.Empty);
-        }
 
         public void CancelSpeed()
         {
@@ -469,7 +579,7 @@ namespace EclipseConnection
                     {
                         if (!SpeedRunning) return;
                         Speed = s;
-                        RaiseSpeed();
+                        Fire(SpeedChanged);
                     });
                 };
                 try

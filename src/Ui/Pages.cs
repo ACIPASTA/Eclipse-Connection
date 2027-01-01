@@ -225,6 +225,9 @@ namespace EclipseConnection
         readonly ToggleSwitch everywhere = new ToggleSwitch();
         readonly ToggleSwitch lan = new ToggleSwitch();
         readonly FlatButton lanInfo = new FlatButton(Lang.T("set.show"), false);
+        readonly ToggleSwitch monitor = new ToggleSwitch();
+        readonly FlatButton monitorSet = new FlatButton(Lang.T("set.open"), false);
+        readonly SettingRow monitorRow;
         readonly ToggleSwitch updateAuto = new ToggleSwitch();
         readonly FlatButton updateNow = new FlatButton(Lang.T("set.checkbtn"), false);
         readonly FlatButton report = new FlatButton(Lang.T("set.reportbtn"), false);
@@ -245,7 +248,7 @@ namespace EclipseConnection
             dns.Width = Theme.S(170);
             foreach (DohProvider p in DohProvider.All) dns.Add(p.Id, p.Name);
             dns.Add("off", Lang.T("set.dnsoff"));
-            foreach (FlatButton b in new FlatButton[] { forget, lanInfo, updateNow, report, log, folder }) b.Size = new Size(Theme.S(96), Theme.S(32));
+            foreach (FlatButton b in new FlatButton[] { forget, lanInfo, monitorSet, updateNow, report, log, folder }) b.Size = new Size(Theme.S(96), Theme.S(32));
             items.Add(new SectionLabel(Lang.T("sec.general")));
             items.Add(new SettingRow(Lang.T("set.language"), Lang.T("set.language.d"), language));
             items.Add(new SectionLabel(Lang.T("sec.startup")));
@@ -271,6 +274,10 @@ namespace EclipseConnection
             lanRow = new SettingRow(Lang.T("set.lan"), Lang.T("set.lan.d"), lan);
             items.Add(lanRow);
             items.Add(new SettingRow(Lang.T("set.lansetup"), Lang.T("set.lansetup.d"), lanInfo));
+            items.Add(new SectionLabel(Lang.T("sec.monitor")));
+            items.Add(new SettingRow(Lang.T("set.monitor"), Lang.T("set.monitor.d"), monitor));
+            monitorRow = new SettingRow(Lang.T("set.monitorset"), Lang.F("set.monitorset.d", 0, 0), monitorSet);
+            items.Add(monitorRow);
             items.Add(new SectionLabel(Lang.T("sec.updates")));
             items.Add(new SettingRow(Lang.T("set.updateauto"), Lang.T("set.updateauto.d"), updateAuto));
             updateRow = new SettingRow(Lang.T("set.updatenow"), Lang.T("set.updatenow.d"), updateNow);
@@ -363,6 +370,8 @@ namespace EclipseConnection
                 if (lan.On) ShowLan();
             };
             lanInfo.Click += delegate { ShowLan(); };
+            monitor.Toggled += delegate { Ctl.SetMonitor(monitor.On); };
+            monitorSet.Click += delegate { MonitorDialog.Edit(Ctl, FindForm()); };
             updateAuto.Toggled += delegate
             {
                 Ctl.Config.UpdateCheck = updateAuto.On;
@@ -435,6 +444,8 @@ namespace EclipseConnection
             gentle.On = cfg.Gentle;
             everywhere.On = cfg.Everywhere;
             lan.On = cfg.LanShare;
+            monitor.On = cfg.Monitor;
+            monitorRow.Describe(Lang.F("set.monitorset.d", cfg.MonitorSeconds, cfg.HistoryDays), Theme.Muted);
             updateAuto.On = cfg.UpdateCheck;
             string net = st.Network.Length > 0 ? st.Network : Ctl.Network.Name;
             profilesRow.Describe(cfg.Profiles && net.Length > 0 ? Lang.F("set.profiles.now", net) : Lang.T("set.profiles.d"), Theme.Muted);
@@ -469,6 +480,8 @@ namespace EclipseConnection
             gentle.Enabled = idle;
             everywhere.Enabled = idle;
             lan.Enabled = idle;
+            monitor.Enabled = idle;
+            monitorSet.Enabled = idle;
             updateAuto.Enabled = idle;
             updateNow.Enabled = !Ctl.CheckingUpdate;
             report.Enabled = idle && !st.Healing;

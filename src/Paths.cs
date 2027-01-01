@@ -25,6 +25,11 @@ namespace EclipseConnection
             get { return Path.Combine(Data, "status.ini"); }
         }
 
+        public static string History
+        {
+            get { return Path.Combine(Data, "history"); }
+        }
+
         public static string Exe
         {
             get { return Assembly.GetExecutingAssembly().Location; }

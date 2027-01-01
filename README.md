@@ -28,6 +28,7 @@
 - **Tuned to your provider.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet and others have their own recommended order. A one-click test finds the method that really works on your line and selects it.
 - **Heals itself.** If connections start failing, the app finds a working method on its own and remembers the best one for every network you use.
 - **Gentle with everything else.** If you add a browser, only the sites that need the full method get it. Other sites get a light touch measured on your own line, so their styles, images and videos keep loading.
+- **Shows what your connection is doing.** Latency, jitter, packet loss, DNS and outages are measured, explained in plain sentences and kept as a history on your PC. You can also see which programs are using the network.
 - **Shares with your home.** Phones, tablets and other devices on your home network can reach Discord through your PC, even when the PC itself is a desktop on an Ethernet cable.
 - **One-file setup.** Download the Setup program and run it. The WinDivert driver is inside. Running a newer Setup removes the old version, keeps your settings and installs the new one.
 - **Fully open source.** MIT licensed, no third-party libraries.
@@ -43,6 +44,9 @@
 | Fake reset guard | Recognizes disconnect (RST) packets forged by the network and holds them back while the real server answers |
 | Speed test | Download, upload, ping and jitter. Keeps the last 10 results and compares protection on and off in one click |
 | Live Discord latency | Ping, jitter and loss to Discord with a small graph on the Connection tab |
+| Network monitoring | Measures latency, jitter, packet loss, DNS and interruptions, gives a score with its reasons and says in plain words whether the trouble is at home, at the provider, in DNS or at one server |
+| Connection history | Daily, weekly, monthly or custom periods with charts, comparison with the previous period, a day table and an event timeline |
+| Program traffic | Lists the programs using the network with their connections and, where Windows allows it, the amounts it measured. Shows only, never blocks or closes anything |
 | Self-healing protection | Watches whether target connections succeed. If they keep failing, it re-tests in the background and switches to a working method |
 | Gentle method for other sites | Sites outside your list that a listed browser opens get the lightest treatment that works on your line. If a site has trouble, only that site is handled differently |
 | Per-network profiles | Remembers the best method for each Wi-Fi or network and switches automatically when you move between them |
@@ -114,7 +118,42 @@ The **Speed** tab measures your internet speed inside the app: ping and jitter f
 
 ### Live Discord latency
 
-While the panel is open on the **Connection** tab, `gateway.discord.gg` is pinged every two seconds and the median latency, jitter and loss are shown. Nothing is measured while the panel is closed. Voice servers depend on the region, so the ping on Discord's voice screen can be different.
+While the panel is open on the **Connection** tab, `gateway.discord.gg` is pinged every two seconds and the median latency, jitter and loss are shown. This graph is not updated while the panel is closed. Voice servers depend on the region, so the ping on Discord's voice screen can be different.
+
+### Network monitoring
+
+**Network → Status** shows how your connection is doing. While the app is running, it sends a small ping to your modem, Cloudflare DNS (`1.1.1.1`), Google DNS (`8.8.8.8`), one external server (`gateway.discord.gg` unless you change it) and, if you enter one, an address of your own. Once a minute it also times one DNS query to the DNS server Windows uses. The interval can be 5, 10, 30 or 60 seconds; the default is 10.
+
+The score covers the last ten minutes. It starts at 100 and loses points only for measured values:
+
+| Measured value | Points lost |
+|---|---|
+| Average latency | none up to 40 ms, 25 at 250 ms or more |
+| Jitter | none up to 5 ms, 20 at 60 ms or more |
+| Packet loss | 35 at 10 % or more |
+| Consistency (share of measurements far from the usual value) | none up to 5 %, 10 at 30 % or more |
+| Interruptions | 5 for each, plus the share of time without a connection |
+
+Latency and jitter come from the faster of the two public DNS servers, and a server that doesn't answer at all is left out while the other one works, so one blocked server doesn't lower the score. An interruption is counted only after three failed rounds in a row, and sleep or a clock change is recorded as a pause, not as an outage.
+
+After an hour of measurements, values are compared with what is normal for that network. The app then tells you about unusually high latency, packet loss, an unstable line, slow or failing DNS, a single server that is slow while the rest is fine, and a time of day at which the connection repeatedly gets worse. Whether your modem answers well decides if the cause is probably inside your home or beyond it.
+
+Turn it off with **Settings → Network monitoring → Measure the connection**. Servers, interval and how long the history is kept are under **Servers and history**.
+
+### Connection history
+
+**Network → History** keeps one record per minute: average, lowest and highest latency, jitter, packet loss, DNS time, interruptions and score. Look at one day, 7 days, 30 days or dates of your choice; the arrows move to the previous and next period. Charts, a comparison with the previous period, a table of days and a timeline of events (connection lost and restored, high latency, packet loss, DNS failure, instability) show what happened and when.
+
+The records are small text files on your PC, about 100 KB per day, kept for 90 days by default (7, 30, 90 or 180). Older days are deleted automatically, damaged lines are skipped, and **Clear history** removes everything. Your own address and your network's name are not written to them. Records are made only while the app is in the tray or its panel is open; the Windows service alone does not measure.
+
+### Program traffic
+
+**Network → Traffic** lists the programs that are using the network: name, process ID, file location, remote address and port, protocol and connection state. You can search by name, address, port or process ID, filter for active or background programs and open a program to see every connection. Programs without an open window and programs running from a temporary folder are marked, because that is where unexpected activity usually shows up. A mark is a hint, not a verdict.
+
+- **Measured, not guessed.** Per-program amounts come from Windows' own network events (ETW) and count TCP and UDP data without packet headers. The totals at the top come from your network adapter and include headers, so they are a little higher.
+- If Windows doesn't allow that measurement, for example because another tool uses up its trace sessions or on 32-bit Windows, connections and totals are still shown and the app says that program amounts are unavailable.
+- Amounts start at zero when you open the tab, and measuring stops when you leave it.
+- This page only shows. It never closes a program, blocks a connection or changes a firewall rule.
 
 ### Per-network profiles
 
@@ -198,7 +237,7 @@ When you pick your provider, methods are tried in the order below and the first 
 
 ### With Setup (recommended)
 
-1. Download `EclipseConnection-Setup-1.4.0.exe` from the [Releases](../../releases) page and run it.
+1. Download `EclipseConnection-Setup-1.5.0.exe` from the [Releases](../../releases) page and run it.
 2. Approve the administrator prompt and press **Install**.
 3. Press **Open**, then the power button. On first use, **Find the best method automatically** is recommended.
 
@@ -235,9 +274,10 @@ Download the repository with **Code → Download ZIP** or `git clone`, run `buil
 | **Methods** | All methods, test results, **BEST** and **RECOMMENDED** badges, deep scan, custom method editor |
 | **Programs** | Tunneled programs. Each can be switched on or off in one click; new ones can be added |
 | **Speed** | Internet speed test, comparison with protection on and off, recent results |
-| **Settings** | Language, startup, service, self-healing, fake reset guard, network profiles, DNS, nearby media servers, QUIC, voice guard, gentle method, home network sharing, updates, connection report, logs |
+| **Network** | Connection status with score, history with charts and events, programs using the network |
+| **Settings** | Language, startup, service, self-healing, fake reset guard, network profiles, DNS, nearby media servers, QUIC, voice guard, gentle method, home network sharing, network monitoring, updates, connection report, logs |
 
-Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+5` switch tabs.
+Closing the panel doesn't close the app; it keeps running in the tray. To quit, right-click the tray icon and choose **Exit**. While the panel is open, `Ctrl+1`…`Ctrl+6` switch tabs.
 
 ### Adding another program
 
@@ -278,7 +318,7 @@ With **Settings → Run as a Windows service** on, protection moves to a Windows
 
 Remove **Eclipse Connection** from **Settings → Apps → Installed apps**, or run `Uninstaller.exe` in `C:\Program Files\Eclipse Connection`.
 
-The uninstaller removes the service, the startup task, the firewall rule, the shortcuts, the program files and the WinDivert driver entry. Your settings are deleted too, unless you turn on **Keep my settings**. Files you put into the program folder yourself are left alone.
+The uninstaller removes the service, the startup task, the firewall rule, the shortcuts, the program files and the WinDivert driver entry. Your settings are deleted too, unless you turn on **Keep my settings**, which keeps the connection history as well. Files you put into the program folder yourself are left alone.
 
 `Uninstaller.exe --quiet` removes everything, including the settings, without asking.
 
@@ -292,9 +332,9 @@ The uninstaller removes the service, the startup task, the firewall rule, the sh
 - Output goes to `build\`: the app, `Uninstaller.exe` and `EclipseConnection-Setup.exe`, which contains the other two. WinDivert 2.2.2 is downloaded from its official GitHub release, compared with SHA-256 values fixed in `scripts/windivert.ps1` and placed in `build\x64` and `build\x86`.
 - The version number is written only in `src/Version.cs`.
 - To run straight from `build\`, copy `WinDivert.dll` and `WinDivert64.sys` (on 32-bit Windows, `WinDivert32.sys` from the `x86` folder) next to the exe. For security, **Windows service** and **Start with Windows** can only be enabled for an app installed under `Program Files`, because they launch the app with administrator rights.
-- `-Package` creates `dist\EclipseConnection-Setup-1.4.0.exe` and prints its SHA-256.
+- `-Package` creates `dist\EclipseConnection-Setup-1.5.0.exe` and prints its SHA-256.
 - The build uses the .NET Framework compiler that ships with Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.4.0`) uploads the Setup to GitHub Releases automatically.
+- `.github/workflows/build.yml` builds every push. Pushing a tag that starts with `v` (such as `v1.5.0`) uploads the Setup to GitHub Releases automatically.
 
 ### Project structure
 
@@ -310,7 +350,14 @@ src/Host.cs        Runs the engine with self-healing, network profiles and shari
 src/Strategy.cs    Methods and provider recommendations
 src/Prober.cs      Automatic test and deep scan
 src/SpeedTest.cs   Internet speed test
-src/Latency.cs     Live Discord latency
+src/Latency.cs     Latency probes and live Discord latency
+src/Monitor.cs     Network monitoring: servers, rounds, settings
+src/Tracker.cs     Detects outages, high latency, loss and DNS trouble
+src/Quality.cs     Statistics and the connection score
+src/Insight.cs     Turns measurements and events into sentences
+src/History.cs     Connection history files, summaries and repeating patterns
+src/Traffic.cs     Programs using the network and their connections
+src/TrafficTrace.cs Measured traffic per program from Windows network events
 src/Report.cs      Connection report
 src/Network.cs     Network identification and per-network profiles
 src/Lan.cs         Home network sharing: DNS server and SNI proxy
@@ -370,16 +417,17 @@ For `1058`, version 1.3.1 and newer remove the disabled entry and retry by thems
 For `1275`, first check whether your antivirus blocked or quarantined `WinDivert64.sys`. If it didn't, the cause may be the [Windows driver policy](https://support.microsoft.com/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) that Microsoft is rolling out to Windows 11: it only accepts drivers signed through Microsoft's own program, and WinDivert 2.2.2 is signed the older way. Where the policy is enforced, no tool built on WinDivert can start ([WinDivert issue 414](https://github.com/basil00/WinDivert/issues/414)). Windows has no exception for a single driver, and there is no WinDivert release with the new signature yet, so the app can't fix this by itself. The connection report shows whether the policy is off, only watching or enforced on your PC.
 
 **Where are the settings and logs?**
-In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`, `setup.log`. Only administrators can write to this folder.
+In `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`, `setup.log` and the `history` folder with the connection history. Only administrators can write to this folder.
 
 ## Security and privacy
 
-- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord while measuring the gentle method (after start and about every six hours) and during the automatic test, deep scan, self-healing and the connection report, — only with **Nearby media servers** and either **Encrypt all DNS queries** or **Home network sharing** on, and during the connection report — a comparison of the four DoH providers with ten well-known media servers about every six hours, the ping to `gateway.discord.gg` while the **Connection** tab is open, — only when you start it — the speed test with `speed.cloudflare.com`, and — only if you allow it — a single request to `api.github.com` to check for updates. During a speed test Cloudflare sees your IP address like any website you visit; results are stored only on your PC.
+- No telemetry, ads or remote servers. The only connections the app makes by itself are DNS queries to the DoH provider you chose (or, if unreachable, to the alternate ports of Quad9 and Yandex), test connections to Discord while measuring the gentle method (after start and about every six hours) and during the automatic test, deep scan, self-healing and the connection report, — only with **Nearby media servers** and either **Encrypt all DNS queries** or **Home network sharing** on, and during the connection report — a comparison of the four DoH providers with ten well-known media servers about every six hours, the ping to `gateway.discord.gg` while the **Connection** tab is open, — while **Measure the connection** is on — the small pings to your modem, `1.1.1.1`, `8.8.8.8`, `gateway.discord.gg` or the server you chose and your own address, together with a DNS query for `www.msftconnecttest.com` once a minute, — only when you start it — the speed test with `speed.cloudflare.com`, and — only if you allow it — a single request to `api.github.com` to check for updates. During a speed test Cloudflare sees your IP address like any website you visit; results are stored only on your PC.
 - With **Nearby media servers** in use, names outside your list may be asked from another of the four DoH providers than the one you chose. Turn the option off to use only your choice.
 - Home network sharing is off by default. When on, it listens only on private addresses, answers only devices on the same local subnet, proxies only the domains on your list, and the Windows firewall rule is limited to the app, the local subnet and private networks.
 - The app is installed under `Program Files` and its settings live in a folder only administrators can write to, so an unprivileged user can't tamper with files that run as administrator.
 - Setup checks every file it installs against a fixed SHA-256 value, writes it straight into `Program Files` and never runs anything from a temporary folder. If it has to download the .NET Framework, it verifies the Microsoft signature first.
 - Of the outgoing packets, the engine captures only the ones listed above. Incoming traffic is read from a copy, only to measure distance (TTL) and connection health. The one exception is the fake reset guard: RST packets arriving from ports 443 and 80 are checked, forged ones are held back for up to 1.5 seconds or dropped, and the others are passed on unchanged. Incoming packets that carry data are never held or modified. The filter uses `!impostor` so the engine never re-captures its own packets.
+- The connection history stays on your PC and is never sent anywhere. Program traffic is read only while its tab is open and is not saved.
 - The connection report contains no local IP address, computer name or user name. Logs and saved network names stay on your PC.
 
 ## License

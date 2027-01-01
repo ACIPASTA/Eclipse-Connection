@@ -1,83 +1,164 @@
-## Eclipse Connection 1.4.0
+## Eclipse Connection 1.5.0
 
 **English** · [Türkçe](#türkçe) · [Español](#español)
 
-### Setup and updates
+### Overview
 
-- **One Setup program.** `EclipseConnection-Setup-1.4.0.exe` replaces the zip and `Kur.bat`. The WinDivert driver is inside, so nothing else is downloaded unless .NET Framework is missing.
-- **Updating is running the new Setup.** It finds the installed version, removes it, installs the new one and keeps your settings, programs, network profiles, service mode and startup option. If something goes wrong, the old version is put back.
-- **A real uninstaller.** `Uninstaller.exe` is in the program folder and in **Installed apps**. It can keep your settings if you want.
+Version 1.5.0 adds a **Network** tab. It measures your connection all the time, explains the result in plain sentences, keeps a history on your PC and shows which programs are using the network. Nothing about the DPI bypass has changed.
 
-### Fixed
+### New features
 
-- **New Discord versions:** Discord moved to a new folder layout and runs voice and video in a separate program (`discord_media.exe`). Earlier versions of this app did not cover that program or the new updater. All parts of Discord are covered now, and your existing program list is updated by itself.
-- **Error 1275:** newer Windows 11 versions can refuse WinDivert because of a new driver policy. The app can't lift that, but it now names the cause, and the connection report shows the state of the policy. See the README for details.
-- zapret's new `winws2.exe` is recognized as a conflicting tool.
+**Network monitoring (Network → Status)**
 
-### New
+- Measures latency, jitter and packet loss to your modem, Cloudflare DNS, Google DNS, one external server and, if you want, an address of your own (IP or domain). Also times the DNS server Windows uses.
+- Gives a score from 0 to 100 and shows how many points each measured value cost.
+- Says what is wrong and where: inside your home, beyond your modem, in DNS or only at one server.
+- Learns what is normal for each network, so warnings compare with your own line. Points out times of day at which the connection repeatedly gets worse.
 
-- **Name Mask:** hides only the site name, between decoys that carry a false name. The rest of the request stays whole.
-- **Reverse Wrap:** wrapped pieces with the second half sent first.
-- Both can be used in the **Custom** method, and **Deep scan** now tries 78 settings.
+**Connection history (Network → History)**
 
-### How it was tested
+- One day, 7 days, 30 days or dates of your choice, with charts for score, latency, jitter, packet loss, DNS time and interruptions.
+- Comparison with the previous period, a table of days and a timeline of events such as connection lost, restored, high latency, packet loss and DNS failure.
+- Kept for 90 days by default (7, 30, 90 or 180). You can clear it at any time.
 
-With automatic tests: installing, updating from 1.3.1, repairing, rolling back and removing in a separate test folder, and the new methods against six kinds of filters on a simulated network. The two new methods have not been measured on a real line yet, so they come after the proven ones in every recommended order. If something doesn't work, please open an issue with a connection report.
+**Program traffic (Network → Traffic)**
 
-**Install or update:** run `EclipseConnection-Setup-1.4.0.exe`. Windows may show "Windows protected your PC" because the file has no paid signature: choose **More info → Run anyway**.
+- Lists the programs using the network with their process ID, file location, remote address and port, protocol, state and amounts.
+- Search, filters, connection details, and marks for programs without a window or running from a temporary folder.
+- Shows only. It never closes a program, blocks a connection or changes a firewall rule.
+
+### Improvements
+
+- The connection report now includes a summary of the last 24 hours.
+- New section in **Settings** for turning monitoring on or off and choosing servers, interval and how long the history is kept.
+- `Ctrl+1`…`Ctrl+6` now cover the new tab.
+
+### Technical details
+
+- No new dependencies. Everything uses the .NET Framework and Windows APIs.
+- Per-program amounts are measured with Windows network events (ETW), not estimated. Totals come from the network adapter.
+- History is stored as one text file per day, about 100 KB each, in `%ProgramData%\Eclipse Connection\history`. Damaged lines are skipped.
+- Settings files from older versions work unchanged.
+
+### Bug fixes
+
+None. This version adds features and does not fix a known bug.
+
+### Notes
+
+- **New background traffic:** while the app is in the tray, it sends small pings every 10 seconds (to your modem, `1.1.1.1`, `8.8.8.8` and `gateway.discord.gg`) and one DNS query per minute. Turn it off with **Settings → Network monitoring → Measure the connection**. Results never leave your PC.
+- Measurements are made by the tray app. The Windows service alone does not measure.
+- Amounts per program need administrator rights, which the app already has, and 64-bit Windows. If Windows refuses, the app says so and shows the connections without amounts.
+- Measured on 64-bit Windows 11 with automatic tests and real servers. Updating from 1.4.0 and the per-program amounts were also checked on one PC with the installed app. 32-bit Windows and Windows 10 have not been tried with this version. If something looks wrong, please open an issue.
+
+**Install or update:** run `EclipseConnection-Setup-1.5.0.exe`. Your settings are kept. Windows may show "Windows protected your PC" because the file has no paid signature: choose **More info → Run anyway**.
 
 ---
 
 ### Türkçe
 
-**Kurulum ve güncelleme**
+**Genel bakış**
 
-- **Tek Setup programı.** Zip ve `Kur.bat` yerine artık `EclipseConnection-Setup-1.4.0.exe` var. WinDivert sürücüsü içinde geliyor; .NET Framework eksik değilse başka bir şey indirilmiyor.
-- **Güncellemek için yeni Setup'ı çalıştırman yeterli.** Kurulu sürümü bulup kaldırıyor, yenisini kuruyor; ayarların, programların, ağ profillerin, servis modun ve başlangıç seçeneğin korunuyor. Bir şey ters giderse eski sürüm geri konuyor.
-- **Gerçek bir kaldırıcı.** `Uninstaller.exe`, program klasöründe ve **Yüklü uygulamalar** listesinde. İstersen ayarlarını saklıyor.
+1.5.0 sürümü bir **Ağ** sekmesi ekliyor. Bağlantını sürekli ölçüyor, sonucu sade cümlelerle açıklıyor, geçmişi bilgisayarında saklıyor ve hangi programların ağı kullandığını gösteriyor. DPI atlatma tarafında hiçbir şey değişmedi.
 
-**Düzeltilenler**
+**Yeni özellikler**
 
-- **Yeni Discord sürümleri:** Discord yeni bir klasör düzenine geçti, ses ve görüntüyü ayrı bir programda (`discord_media.exe`) çalıştırıyor. Bu uygulamanın önceki sürümleri o programı ve yeni güncelleyiciyi kapsamıyordu. Artık Discord'un tüm parçaları kapsanıyor, mevcut program listen de kendiliğinden güncelleniyor.
-- **Hata 1275:** yeni Windows 11 sürümleri, yeni bir sürücü politikası yüzünden WinDivert'i reddedebiliyor. Uygulama bunu kaldıramaz ama artık nedeni söylüyor, bağlantı raporu da politikanın durumunu gösteriyor. Ayrıntılar README'de.
-- zapret'in yeni `winws2.exe` programı çakışan araç olarak tanınıyor.
+*Ağ izleme (Ağ → Durum)*
 
-**Yenilikler**
+- Modemine, Cloudflare DNS'e, Google DNS'e, bir dış sunucuya ve istersen kendi seçtiğin bir adrese (IP veya alan adı) olan gecikmeyi, dalgalanmayı ve paket kaybını ölçer. Windows'un kullandığı DNS sunucusunun süresini de ölçer.
+- 0 ile 100 arasında bir puan verir ve her ölçülen değerin kaç puan düşürdüğünü gösterir.
+- Sorunun ne olduğunu ve nerede olduğunu söyler: evin içinde, modemin ötesinde, DNS'te ya da yalnızca tek bir sunucuda.
+- Her ağ için neyin normal olduğunu öğrenir, uyarılar kendi hattınla karşılaştırılır. Bağlantının günün hangi saatlerinde tekrar tekrar kötüleştiğini belirtir.
 
-- **Ad Maskesi:** yalnızca site adını, yanlış ad taşıyan sahte paketlerin arasında gizler. İsteğin geri kalanı bütün gider.
-- **Ters Sarma:** sarmalı parçalar, ikinci yarı önce gönderilir.
-- İkisi de **Özel** yöntemde kullanılabiliyor, **Derin tarama** artık 78 ayar deniyor.
+*Bağlantı geçmişi (Ağ → Geçmiş)*
 
-**Nasıl denendi?**
+- Bir gün, 7 gün, 30 gün ya da seçtiğin tarihler; puan, gecikme, dalgalanma, paket kaybı, DNS süresi ve kesinti grafikleri.
+- Önceki dönemle karşılaştırma, gün tablosu ve bağlantının kesilmesi, geri gelmesi, yüksek gecikme, paket kaybı, DNS hatası gibi olayların akışı.
+- Varsayılan olarak 90 gün saklanır (7, 30, 90 veya 180). İstediğin an silebilirsin.
 
-Otomatik testlerle: kurulum, 1.3.1'den güncelleme, onarma, geri alma ve kaldırma ayrı bir test klasöründe; yeni yöntemler sanal ağda altı tür filtreye karşı. İki yeni yöntem henüz gerçek bir hatta ölçülmedi, bu yüzden her öneri sırasında kendini kanıtlamış yöntemlerden sonra geliyorlar. Bir şey çalışmazsa lütfen bağlantı raporuyla birlikte bildir.
+*Program trafiği (Ağ → Trafik)*
 
-**Kurulum veya güncelleme:** `EclipseConnection-Setup-1.4.0.exe` dosyasını çalıştır. Dosyanın ücretli imzası olmadığı için Windows "Windows kişisel bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**'ı seç.
+- Ağı kullanan programları işlem numarası, dosya konumu, uzak adres ve port, protokol, durum ve miktarlarıyla listeler.
+- Arama, süzgeçler, bağlantı ayrıntıları; penceresiz ya da geçici klasörden çalışan programlar için işaret.
+- Yalnızca gösterir. Program kapatmaz, bağlantı engellemez, güvenlik duvarı kuralı değiştirmez.
+
+**İyileştirmeler**
+
+- Bağlantı raporunda artık son 24 saatin özeti var.
+- **Ayarlar**'daki yeni bölümden izleme açılıp kapatılır; sunucular, aralık ve geçmişin saklanma süresi seçilir.
+- `Ctrl+1`…`Ctrl+6` yeni sekmeyi de kapsıyor.
+
+**Teknik ayrıntılar**
+
+- Yeni bağımlılık yok. Her şey .NET Framework ve Windows API'leriyle çalışıyor.
+- Program başına miktarlar tahmin edilmez, Windows ağ olaylarıyla (ETW) ölçülür. Toplamlar ağ bağdaştırıcısından gelir.
+- Geçmiş, `%ProgramData%\Eclipse Connection\history` klasöründe her gün için yaklaşık 100 KB'lık bir metin dosyasıdır. Bozuk satırlar atlanır.
+- Eski sürümlerin ayar dosyaları olduğu gibi çalışır.
+
+**Hata düzeltmeleri**
+
+Yok. Bu sürüm yeni özellik ekliyor, bilinen bir hatayı düzeltmiyor.
+
+**Notlar**
+
+- **Arka planda yeni trafik:** uygulama tepsideyken 10 saniyede bir küçük pingler (modemine, `1.1.1.1`, `8.8.8.8` ve `gateway.discord.gg` adreslerine) ve dakikada bir DNS sorgusu gönderir. **Ayarlar → Ağ izleme → Bağlantıyı ölç** ile kapatabilirsin. Sonuçlar bilgisayarından çıkmaz.
+- Ölçümü tepsideki uygulama yapar. Windows servisi tek başına ölçüm yapmaz.
+- Program başına miktarlar için yönetici izni (uygulamada zaten var) ve 64 bit Windows gerekir. Windows izin vermezse uygulama bunu söyler ve bağlantıları miktarsız gösterir.
+- 64 bit Windows 11'de otomatik testlerle ve gerçek sunucularla denendi. 1.4.0'dan güncelleme ve program başına miktarlar, kurulu uygulamayla bir bilgisayarda da doğrulandı. 32 bit Windows ve Windows 10 bu sürümle denenmedi. Bir gariplik görürsen lütfen bildir.
+
+**Kurulum veya güncelleme:** `EclipseConnection-Setup-1.5.0.exe` dosyasını çalıştır. Ayarların korunur. Dosyanın ücretli imzası olmadığı için Windows "Windows kişisel bilgisayarınızı korudu" diyebilir: **Ek bilgi → Yine de çalıştır**'ı seç.
 
 ---
 
 ### Español
 
-**Instalación y actualizaciones**
+**Resumen**
 
-- **Un solo programa Setup.** `EclipseConnection-Setup-1.4.0.exe` sustituye al zip y a `Kur.bat`. El controlador WinDivert va dentro, así que no se descarga nada más salvo que falte .NET Framework.
-- **Para actualizar basta con ejecutar el nuevo Setup.** Encuentra la versión instalada, la elimina, instala la nueva y conserva tus ajustes, programas, perfiles por red, el modo de servicio y la opción de inicio. Si algo sale mal, se restaura la versión anterior.
-- **Un desinstalador de verdad.** `Uninstaller.exe` está en la carpeta del programa y en **Aplicaciones instaladas**. Puede conservar tus ajustes si quieres.
+La versión 1.5.0 añade una pestaña **Red**. Mide tu conexión de forma continua, explica el resultado con frases sencillas, guarda un historial en tu PC y muestra qué programas usan la red. La evasión DPI no ha cambiado.
 
-**Corregido**
+**Funciones nuevas**
 
-- **Versiones nuevas de Discord:** Discord cambió su estructura de carpetas y ejecuta la voz y el vídeo en un programa aparte (`discord_media.exe`). Las versiones anteriores de esta aplicación no cubrían ese programa ni el nuevo actualizador. Ahora se cubren todas las partes de Discord y tu lista de programas se actualiza sola.
-- **Error 1275:** las versiones recientes de Windows 11 pueden rechazar WinDivert por una nueva directiva de controladores. La aplicación no puede quitarla, pero ahora indica la causa y el informe de conexión muestra el estado de la directiva. Más detalles en el README.
-- El nuevo `winws2.exe` de zapret se reconoce como herramienta en conflicto.
+*Supervisión de red (Red → Estado)*
 
-**Novedades**
+- Mide la latencia, la variación y la pérdida de paquetes hacia tu router, Cloudflare DNS, Google DNS, un servidor externo y, si quieres, una dirección propia (IP o dominio). También mide el tiempo del servidor DNS que usa Windows.
+- Da una puntuación de 0 a 100 y muestra cuántos puntos ha costado cada valor medido.
+- Dice qué falla y dónde: dentro de casa, más allá del router, en el DNS o en un solo servidor.
+- Aprende qué es normal en cada red, así los avisos se comparan con tu propia línea. Señala las horas del día en que la conexión empeora una y otra vez.
 
-- **Máscara de nombre:** oculta solo el nombre del sitio entre señuelos con un nombre falso. El resto de la petición va entero.
-- **Envoltura inversa:** fragmentos envueltos con la segunda mitad por delante.
-- Ambas se pueden usar en el método **Personalizado**, y el **Análisis a fondo** prueba ahora 78 ajustes.
+*Historial de conexión (Red → Historial)*
 
-**Cómo se probó**
+- Un día, 7 días, 30 días o las fechas que elijas, con gráficos de puntuación, latencia, variación, pérdida de paquetes, tiempo del DNS e interrupciones.
+- Comparación con el periodo anterior, tabla por días y cronología de eventos como conexión perdida, restablecida, latencia alta, pérdida de paquetes y fallo de DNS.
+- Se guarda 90 días por defecto (7, 30, 90 o 180). Puedes borrarlo cuando quieras.
 
-Con pruebas automáticas: instalación, actualización desde 1.3.1, reparación, vuelta atrás y desinstalación en una carpeta de pruebas aparte, y los métodos nuevos contra seis tipos de filtro en una red simulada. Los dos métodos nuevos aún no se han medido en una línea real, por eso van detrás de los ya probados en todos los órdenes recomendados. Si algo no funciona, abre una incidencia con un informe de conexión.
+*Tráfico por programa (Red → Tráfico)*
 
-**Instalar o actualizar:** ejecuta `EclipseConnection-Setup-1.4.0.exe`. Windows puede mostrar "Windows protegió su PC" porque el archivo no tiene firma de pago: elige **Más información → Ejecutar de todas formas**.
+- Muestra los programas que usan la red con su número de proceso, ubicación del archivo, dirección y puerto remotos, protocolo, estado y cantidades.
+- Búsqueda, filtros, detalles de las conexiones y marcas para programas sin ventana o que se ejecutan desde una carpeta temporal.
+- Solo muestra. Nunca cierra un programa, bloquea una conexión ni cambia una regla del firewall.
+
+**Mejoras**
+
+- El informe de conexión incluye ahora un resumen de las últimas 24 horas.
+- Nueva sección en **Ajustes** para activar o desactivar la supervisión y elegir servidores, intervalo y tiempo que se guarda el historial.
+- `Ctrl+1`…`Ctrl+6` cubren también la pestaña nueva.
+
+**Detalles técnicos**
+
+- Sin dependencias nuevas. Todo usa .NET Framework y las API de Windows.
+- Las cantidades por programa se miden con los eventos de red de Windows (ETW), no se estiman. Los totales vienen del adaptador de red.
+- El historial es un archivo de texto por día, de unos 100 KB, en `%ProgramData%\Eclipse Connection\history`. Las líneas dañadas se omiten.
+- Los archivos de ajustes de versiones anteriores funcionan sin cambios.
+
+**Errores corregidos**
+
+Ninguno. Esta versión añade funciones y no corrige ningún error conocido.
+
+**Notas**
+
+- **Tráfico nuevo en segundo plano:** mientras la aplicación está en la bandeja, envía pequeños pings cada 10 segundos (a tu router, `1.1.1.1`, `8.8.8.8` y `gateway.discord.gg`) y una consulta DNS por minuto. Se desactiva en **Ajustes → Supervisión de red → Medir la conexión**. Los resultados no salen de tu PC.
+- Mide la aplicación de la bandeja. El servicio de Windows por sí solo no mide.
+- Las cantidades por programa necesitan permisos de administrador, que la aplicación ya tiene, y Windows de 64 bits. Si Windows lo rechaza, la aplicación lo indica y muestra las conexiones sin cantidades.
+- Probado en Windows 11 de 64 bits con pruebas automáticas y servidores reales. La actualización desde 1.4.0 y las cantidades por programa se comprobaron además en un PC con la aplicación instalada. Windows de 32 bits y Windows 10 no se han probado con esta versión. Si ves algo raro, abre una incidencia.
+
+**Instalar o actualizar:** ejecuta `EclipseConnection-Setup-1.5.0.exe`. Se conservan tus ajustes. Windows puede mostrar "Windows protegió su PC" porque el archivo no tiene firma de pago: elige **Más información → Ejecutar de todas formas**.

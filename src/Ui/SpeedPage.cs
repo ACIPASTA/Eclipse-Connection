@@ -98,43 +98,6 @@ namespace EclipseConnection
         }
     }
 
-    internal sealed class SpeedMetrics : Canvas
-    {
-        readonly string[] captions = { Lang.T("speed.down"), Lang.T("speed.up"), Lang.T("speed.ping"), Lang.T("speed.jitter") };
-        string[] values = { "—", "—", "—", "—" };
-
-        public SpeedMetrics()
-        {
-            Height = Theme.S(54);
-        }
-
-        public void Show(SpeedState s)
-        {
-            values = new string[]
-            {
-                SpeedText.Mbps(s.Down), SpeedText.Mbps(s.Up),
-                s.Ping >= 0 ? s.Ping + " ms" : "—", s.Jitter >= 0 ? s.Jitter + " ms" : "—"
-            };
-            Invalidate();
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(BackColor);
-            Theme.Smooth(g);
-            Theme.FillRound(g, Theme.Surface, new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f), Theme.F(10));
-            TextFormatFlags flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            for (int i = 0; i < captions.Length; i++)
-            {
-                int x = Width * i / captions.Length;
-                int w = Width * (i + 1) / captions.Length - x;
-                Theme.DrawText(g, captions[i], Theme.Font(8f, false), new Rectangle(x, Theme.S(7), w, Theme.S(17)), Theme.Muted, flags);
-                Theme.DrawText(g, values[i], Theme.Font(11f, true), new Rectangle(x, Theme.S(24), w, Theme.S(22)), Theme.Text, flags);
-            }
-        }
-    }
-
     internal sealed class SpeedRow : Canvas
     {
         readonly SpeedRecord record;
@@ -175,7 +138,7 @@ namespace EclipseConnection
         readonly TextLabel heading = new TextLabel(Lang.T("speed.title"), Theme.Font(13f, true), Theme.Text);
         readonly TextLabel info = new TextLabel(Lang.F("speed.info", SpeedTest.Host), Theme.Font(8.75f, false), Theme.Muted);
         readonly SpeedGauge gauge = new SpeedGauge();
-        readonly SpeedMetrics metrics = new SpeedMetrics();
+        readonly MetricStrip metrics = new MetricStrip(Lang.T("speed.down"), Lang.T("speed.up"), Lang.T("speed.ping"), Lang.T("speed.jitter"));
         readonly TextLabel note = new TextLabel("", Theme.Font(8.75f, false), Theme.Muted);
         readonly FlatButton start = new FlatButton(Lang.T("speed.start"), true);
         readonly FlatButton compare = new FlatButton(Lang.T("speed.compare"), false);
@@ -237,6 +200,11 @@ namespace EclipseConnection
             Stack(list, rows, 0);
         }
 
+        void ShowMetrics(SpeedState s)
+        {
+            metrics.Show(SpeedText.Mbps(s.Down), SpeedText.Mbps(s.Up), s.Ping >= 0 ? s.Ping + " ms" : "—", s.Jitter >= 0 ? s.Jitter + " ms" : "—");
+        }
+
         void ShowState()
         {
             SpeedState s = Ctl.Speed;
@@ -253,13 +221,13 @@ namespace EclipseConnection
                     idle.Jitter = r.Jitter;
                 }
                 gauge.Show(idle.Down, 0, idle.Down > 0 ? Lang.T("speed.down") : Lang.T("speed.ready"), SpeedText.Mbps(idle.Down), Theme.Accent);
-                metrics.Show(idle);
+                ShowMetrics(idle);
                 return;
             }
             string label = Lang.T(s.Stage == SpeedStage.Upload ? "speed.stage.up" : s.Stage == SpeedStage.Download ? "speed.stage.down" : "speed.stage.ping");
             if (s.Server.Length > 0) label += " · Cloudflare " + s.Server;
             gauge.Show(s.Mbps, s.Fraction, label, SpeedText.Mbps(s.Mbps), s.Stage == SpeedStage.Upload ? Theme.Good : Theme.Accent);
-            metrics.Show(s);
+            ShowMetrics(s);
         }
 
         void Rebuild()

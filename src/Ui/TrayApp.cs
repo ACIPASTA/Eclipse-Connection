@@ -72,6 +72,7 @@ namespace EclipseConnection
                 ctl.AutoUpdateTick();
             };
             updates.Start();
+            ctl.StartMonitor();
             showWait = ThreadPool.RegisterWaitForSingleObject(showEvent, delegate { Post(ShowPanel); }, null, Timeout.Infinite, false);
             if (!(autostart && ctl.Config.StartHidden)) ShowPanel();
             if (ctl.Config.AutoConnect && !ctl.Runtime.ServiceMode) ctl.Start();
@@ -238,6 +239,7 @@ namespace EclipseConnection
             updates.Stop();
             if (form != null && !form.IsDisposed) form.Close();
             tray.Visible = false;
+            ctl.StopWatching();
             try
             {
                 ctl.Runtime.Shutdown();

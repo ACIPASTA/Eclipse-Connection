@@ -28,6 +28,7 @@
 - **Ajustado a tu proveedor.** Türk Telekom, Superonline, Vodafone, TurkNet, Kablonet y otros tienen su propio orden recomendado. Una prueba de un clic encuentra el método que realmente funciona en tu línea y lo selecciona.
 - **Se repara solo.** Si las conexiones empiezan a fallar, la aplicación encuentra por sí misma un método que funcione y recuerda el mejor para cada red que uses.
 - **Cuidadoso con todo lo demás.** Si añades un navegador, solo reciben el método completo los sitios que lo necesitan. Los demás se abren con un método ligero medido en tu propia línea, así que sus estilos, imágenes y vídeos siguen cargando.
+- **Muestra cómo va tu conexión.** Se miden la latencia, la variación, la pérdida de paquetes, el DNS y los cortes, se explican con frases sencillas y se guardan como historial en tu PC. También puedes ver qué programas usan la red.
 - **Comparte con tu casa.** Los teléfonos, tabletas y otros dispositivos de tu red doméstica pueden acceder a Discord a través de tu PC, aunque el PC sea un equipo de sobremesa conectado por cable Ethernet.
 - **Instalación con un solo archivo.** Descarga el programa Setup y ejecútalo; el controlador WinDivert va dentro. El Setup de una versión nueva elimina la anterior, conserva tus ajustes e instala la nueva.
 - **Totalmente de código abierto.** Licencia MIT, sin bibliotecas de terceros.
@@ -43,6 +44,9 @@
 | Protección contra cortes falsos | Reconoce los paquetes de desconexión (RST) falsificados por la red y los retiene mientras responde el servidor real |
 | Prueba de velocidad | Descarga, subida, ping y variación. Guarda los últimos 10 resultados y compara con y sin protección en un clic |
 | Latencia de Discord en vivo | Ping, variación y pérdida hacia Discord con un pequeño gráfico en la pestaña Conexión |
+| Supervisión de red | Mide la latencia, la variación, la pérdida de paquetes, el DNS y las interrupciones, da una puntuación con sus motivos y dice con palabras sencillas si el problema está en casa, en el proveedor, en el DNS o en un solo servidor |
+| Historial de conexión | Periodos de un día, una semana, un mes o a tu elección, con gráficos, comparación con el periodo anterior, tabla por días y cronología de eventos |
+| Tráfico por programa | Muestra los programas que usan la red con sus conexiones y, cuando Windows lo permite, las cantidades medidas. Solo muestra: nunca bloquea ni cierra nada |
 | Protección autorreparable | Vigila si las conexiones a los destinos tienen éxito. Si fallan repetidamente, vuelve a probar en segundo plano y cambia a un método que funcione |
 | Método ligero en otros sitios | Los sitios fuera de tu lista que abre un navegador de la lista reciben el tratamiento más ligero que funciona en tu línea. Si un sitio da problemas, solo cambia el trato de ese sitio |
 | Perfiles por red | Recuerda el mejor método para cada Wi-Fi o red y cambia automáticamente al pasar de una a otra |
@@ -114,7 +118,42 @@ La pestaña **Velocidad** mide tu conexión desde la aplicación: primero ping y
 
 ### Latencia de Discord en vivo
 
-Con el panel abierto en la pestaña **Conexión**, se hace ping a `gateway.discord.gg` cada dos segundos y se muestran la latencia mediana, la variación y la pérdida. Con el panel cerrado no se mide nada. Los servidores de voz dependen de la región, así que el ping de la pantalla de voz de Discord puede ser distinto.
+Con el panel abierto en la pestaña **Conexión**, se hace ping a `gateway.discord.gg` cada dos segundos y se muestran la latencia mediana, la variación y la pérdida. Con el panel cerrado este gráfico no se actualiza. Los servidores de voz dependen de la región, así que el ping de la pantalla de voz de Discord puede ser distinto.
+
+### Supervisión de red
+
+**Red → Estado** muestra cómo va tu conexión. Mientras la aplicación está en marcha, envía un pequeño ping a tu router, a Cloudflare DNS (`1.1.1.1`), a Google DNS (`8.8.8.8`), a un servidor externo (`gateway.discord.gg` si no lo cambias) y, si la escribes, a una dirección propia. Una vez por minuto mide además una consulta DNS al servidor DNS que usa Windows. El intervalo puede ser de 5, 10, 30 o 60 segundos; por defecto son 10.
+
+La puntuación abarca los últimos diez minutos. Empieza en 100 y solo baja por valores medidos:
+
+| Valor medido | Puntos perdidos |
+|---|---|
+| Latencia media | ninguno hasta 40 ms, 25 desde 250 ms |
+| Variación | ninguno hasta 5 ms, 20 desde 60 ms |
+| Pérdida de paquetes | 35 desde el 10 % |
+| Constancia (parte de las medidas lejos del valor habitual) | ninguno hasta el 5 %, 10 desde el 30 % |
+| Interrupciones | 5 por cada una, más la parte del tiempo sin conexión |
+
+La latencia y la variación se toman del más rápido de los dos servidores DNS públicos, y un servidor que no responde en absoluto no se cuenta mientras el otro funcione; así un solo servidor bloqueado no baja la puntuación. Una interrupción se cuenta solo tras tres rondas fallidas seguidas, y la suspensión del equipo o un cambio de hora se anotan como pausa, no como corte.
+
+Tras una hora de medidas, los valores se comparan con lo normal en esa red. La aplicación avisa entonces de una latencia inusualmente alta, pérdida de paquetes, una línea inestable, un DNS lento o que falla, un solo servidor lento cuando el resto va bien y la hora del día en que la conexión empeora una y otra vez. Según cómo responda tu router, indica si la causa está probablemente dentro o fuera de casa.
+
+Se desactiva en **Ajustes → Supervisión de red → Medir la conexión**. Los servidores, el intervalo y el tiempo que se guarda el historial están en **Servidores e historial**.
+
+### Historial de conexión
+
+**Red → Historial** guarda un registro por minuto: latencia media, mínima y máxima, variación, pérdida de paquetes, tiempo del DNS, interrupciones y puntuación. Puedes ver un día, 7 días, 30 días o las fechas que elijas; las flechas pasan al periodo anterior y al siguiente. Los gráficos, la comparación con el periodo anterior, la tabla por días y la cronología de eventos (conexión perdida y restablecida, latencia alta, pérdida de paquetes, fallo de DNS, inestabilidad) muestran qué pasó y cuándo.
+
+Los registros son pequeños archivos de texto en tu PC, unos 100 KB al día, y se guardan 90 días por defecto (7, 30, 90 o 180). Los días más antiguos se borran solos, las líneas dañadas se omiten y **Borrar historial** lo elimina todo. Tu dirección propia y el nombre de tu red no se escriben en ellos. Solo se registra mientras la aplicación está en la bandeja o con el panel abierto; el servicio de Windows por sí solo no mide.
+
+### Tráfico por programa
+
+**Red → Tráfico** muestra los programas que usan la red: nombre, número de proceso (PID), ubicación del archivo, dirección y puerto remotos, protocolo y estado de la conexión. Puedes buscar por nombre, dirección, puerto o proceso, filtrar los programas activos o en segundo plano y abrir un programa para ver todas sus conexiones. Los programas sin ventana abierta y los que se ejecutan desde una carpeta temporal llevan una marca, porque ahí suele aparecer la actividad inesperada. La marca es una pista, no un veredicto.
+
+- **Medido, no estimado.** Las cantidades por programa vienen de los eventos de red del propio Windows (ETW) y cuentan los datos TCP y UDP sin las cabeceras de los paquetes. Los totales de arriba vienen del adaptador de red e incluyen las cabeceras, por eso son algo mayores.
+- Si Windows no permite esa medida, por ejemplo porque otra herramienta ocupa todas sus sesiones de seguimiento o en Windows de 32 bits, se siguen mostrando las conexiones y los totales, y la aplicación indica que las cantidades por programa no están disponibles.
+- Las cantidades empiezan de cero al abrir la pestaña y la medida se detiene al salir de ella.
+- Esta página solo muestra. Nunca cierra un programa, bloquea una conexión ni cambia una regla del firewall.
 
 ### Perfiles por red
 
@@ -198,7 +237,7 @@ Al elegir tu proveedor, los métodos se prueban en el orden siguiente y el prime
 
 ### Con Setup (recomendado)
 
-1. Descarga `EclipseConnection-Setup-1.4.0.exe` desde la página de [Releases](../../releases) y ejecútalo.
+1. Descarga `EclipseConnection-Setup-1.5.0.exe` desde la página de [Releases](../../releases) y ejecútalo.
 2. Acepta el aviso de administrador y pulsa **Instalar**.
 3. Pulsa **Abrir** y después el botón de encendido. La primera vez se recomienda pulsar **Buscar automáticamente el mejor método**.
 
@@ -235,9 +274,10 @@ Descarga el repositorio con **Code → Download ZIP** o `git clone`, ejecuta `bu
 | **Métodos** | Todos los métodos, resultados de las pruebas, etiquetas **MEJOR** y **RECOMENDADO**, análisis a fondo, editor del método personalizado |
 | **Programas** | Programas tunelizados. Cada uno se activa o desactiva con un clic; se pueden añadir nuevos |
 | **Velocidad** | Prueba de velocidad, comparación con y sin protección, últimos resultados |
-| **Ajustes** | Idioma, inicio, servicio, autorreparación, protección contra cortes falsos, perfiles por red, DNS, servidores multimedia cercanos, QUIC, protección de voz, método ligero, compartir con la red doméstica, actualizaciones, informe de conexión, registros |
+| **Red** | Estado de la conexión con puntuación, historial con gráficos y eventos, programas que usan la red |
+| **Ajustes** | Idioma, inicio, servicio, autorreparación, protección contra cortes falsos, perfiles por red, DNS, servidores multimedia cercanos, QUIC, protección de voz, método ligero, compartir con la red doméstica, supervisión de red, actualizaciones, informe de conexión, registros |
 
-Cerrar el panel no cierra la aplicación; sigue funcionando en la bandeja. Para salir, haz clic derecho en el icono de la bandeja y elige **Salir**. Con el panel abierto, `Ctrl+1`…`Ctrl+5` cambian de pestaña.
+Cerrar el panel no cierra la aplicación; sigue funcionando en la bandeja. Para salir, haz clic derecho en el icono de la bandeja y elige **Salir**. Con el panel abierto, `Ctrl+1`…`Ctrl+6` cambian de pestaña.
 
 ### Añadir otro programa
 
@@ -278,7 +318,7 @@ Con **Ajustes → Ejecutar como servicio de Windows** activado, la protección p
 
 Quita **Eclipse Connection** desde **Configuración → Aplicaciones → Aplicaciones instaladas** o ejecuta `Uninstaller.exe` en `C:\Program Files\Eclipse Connection`.
 
-El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall, los accesos directos, los archivos del programa y la entrada del controlador WinDivert. También se borran tus ajustes, salvo que actives **Conservar mi configuración**. Los archivos que hayas puesto tú en la carpeta del programa no se tocan.
+El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall, los accesos directos, los archivos del programa y la entrada del controlador WinDivert. También se borran tus ajustes, salvo que actives **Conservar mi configuración**, que conserva también el historial de conexión. Los archivos que hayas puesto tú en la carpeta del programa no se tocan.
 
 `Uninstaller.exe --quiet` lo elimina todo, incluidos los ajustes, sin preguntar.
 
@@ -292,9 +332,9 @@ El desinstalador elimina el servicio, la tarea de inicio, la regla del firewall,
 - La salida va a `build\`: la aplicación, `Uninstaller.exe` y `EclipseConnection-Setup.exe`, que contiene los otros dos. WinDivert 2.2.2 se descarga de su versión oficial en GitHub, se compara con los valores SHA-256 fijados en `scripts/windivert.ps1` y se coloca en `build\x64` y `build\x86`.
 - El número de versión solo está escrito en `src/Version.cs`.
 - Para ejecutarla directamente desde `build\`, copia `WinDivert.dll` y `WinDivert64.sys` (en Windows de 32 bits, `WinDivert32.sys` de la carpeta `x86`) junto al exe. Por seguridad, **Servicio de Windows** e **Iniciar con Windows** solo se pueden activar en una aplicación instalada en `Program Files`, porque inician la aplicación con permisos de administrador.
-- `-Package` crea `dist\EclipseConnection-Setup-1.4.0.exe` y muestra su SHA-256.
+- `-Package` crea `dist\EclipseConnection-Setup-1.5.0.exe` y muestra su SHA-256.
 - La compilación usa el compilador de .NET Framework incluido en Windows (`csc.exe`, C# 5).
-- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.4.0`), Setup se sube automáticamente a GitHub Releases.
+- `.github/workflows/build.yml` compila en cada envío. Al enviar una etiqueta que empiece por `v` (como `v1.5.0`), Setup se sube automáticamente a GitHub Releases.
 
 ### Estructura del proyecto
 
@@ -310,7 +350,14 @@ src/Host.cs        Ejecuta el motor con autorreparación, perfiles por red y uso
 src/Strategy.cs    Métodos y recomendaciones por proveedor
 src/Prober.cs      Prueba automática y análisis a fondo
 src/SpeedTest.cs   Prueba de velocidad de Internet
-src/Latency.cs     Latencia de Discord en vivo
+src/Latency.cs     Medida de latencia y latencia de Discord en vivo
+src/Monitor.cs     Supervisión de red: servidores, rondas, ajustes
+src/Tracker.cs     Detecta cortes, latencia alta, pérdidas y problemas de DNS
+src/Quality.cs     Estadísticas y puntuación de la conexión
+src/Insight.cs     Convierte medidas y eventos en frases
+src/History.cs     Archivos del historial, resúmenes y patrones repetidos
+src/Traffic.cs     Programas que usan la red y sus conexiones
+src/TrafficTrace.cs Tráfico medido por programa a partir de los eventos de red de Windows
 src/Report.cs      Informe de conexión
 src/Network.cs     Identificación de redes y perfiles por red
 src/Lan.cs         Compartir con la red doméstica: servidor DNS y proxy SNI
@@ -370,16 +417,17 @@ Con `1058`, la versión 1.3.1 y posteriores eliminan la entrada desactivada y lo
 Con `1275`, comprueba primero si tu antivirus bloqueó o puso en cuarentena `WinDivert64.sys`. Si no es así, la causa puede ser la [directiva de controladores de Windows](https://support.microsoft.com/windows/the-windows-driver-policy-ecd2a78c-750c-415d-93f2-e37302ce0443) que Microsoft está llevando poco a poco a Windows 11: solo acepta controladores firmados mediante el programa de la propia Microsoft, y WinDivert 2.2.2 está firmado a la manera antigua. Donde la directiva se aplica, ninguna herramienta basada en WinDivert puede arrancar ([incidencia 414 de WinDivert](https://github.com/basil00/WinDivert/issues/414)). Windows no permite una excepción para un solo controlador y todavía no hay una versión de WinDivert con la firma nueva, así que la aplicación no puede resolverlo por sí misma. El informe de conexión muestra si en tu PC la directiva está desactivada, solo observando o aplicada.
 
 **¿Dónde están los ajustes y los registros?**
-En `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`, `setup.log`. Solo los administradores pueden escribir en esta carpeta.
+En `%ProgramData%\Eclipse Connection`: `config.ini`, `panel.log`, `service.log`, `setup.log` y la carpeta `history` con el historial de conexión. Solo los administradores pueden escribir en esta carpeta.
 
 ## Seguridad y privacidad
 
-- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord mientras mide el método ligero (tras el arranque y cada seis horas aproximadamente) y durante la prueba automática, el análisis a fondo, la autorreparación y el informe de conexión, —solo con **Servidores multimedia cercanos** y además **Cifrar todas las consultas DNS** o **Compartir en red doméstica** activados, y durante el informe de conexión— una comparación de los cuatro proveedores DoH con diez servidores multimedia conocidos cada seis horas aproximadamente, el ping a `gateway.discord.gg` mientras la pestaña **Conexión** está abierta, —solo cuando la inicias— la prueba de velocidad con `speed.cloudflare.com` y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones. Durante la prueba de velocidad Cloudflare ve tu dirección IP como cualquier web que visites; los resultados se guardan solo en tu PC.
+- Sin telemetría, anuncios ni servidores remotos. Las únicas conexiones que la aplicación hace por su cuenta son consultas DNS al proveedor DoH que elijas (o, si no responde, a los puertos alternativos de Quad9 y Yandex), conexiones de prueba a Discord mientras mide el método ligero (tras el arranque y cada seis horas aproximadamente) y durante la prueba automática, el análisis a fondo, la autorreparación y el informe de conexión, —solo con **Servidores multimedia cercanos** y además **Cifrar todas las consultas DNS** o **Compartir en red doméstica** activados, y durante el informe de conexión— una comparación de los cuatro proveedores DoH con diez servidores multimedia conocidos cada seis horas aproximadamente, el ping a `gateway.discord.gg` mientras la pestaña **Conexión** está abierta, —con **Medir la conexión** activado— los pequeños pings a tu router, `1.1.1.1`, `8.8.8.8`, `gateway.discord.gg` o el servidor que elijas y tu dirección propia, junto con una consulta DNS de `www.msftconnecttest.com` por minuto, —solo cuando la inicias— la prueba de velocidad con `speed.cloudflare.com` y —solo si lo permites— una única petición a `api.github.com` para buscar actualizaciones. Durante la prueba de velocidad Cloudflare ve tu dirección IP como cualquier web que visites; los resultados se guardan solo en tu PC.
 - Cuando se usa **Servidores multimedia cercanos**, los nombres fuera de tu lista pueden preguntarse a otro de los cuatro proveedores DoH en lugar del que elegiste. Desactiva la opción para usar solo tu elección.
 - La función de compartir con la red doméstica está desactivada por defecto. Cuando está activa, solo escucha en direcciones privadas, solo responde a dispositivos de la misma subred local, solo reenvía los dominios de tu lista y la regla del firewall de Windows se limita a la aplicación, a la subred local y a las redes privadas.
 - La aplicación se instala en `Program Files` y sus ajustes se guardan en una carpeta en la que solo pueden escribir los administradores, así que un usuario sin privilegios no puede manipular archivos que se ejecutan como administrador.
 - Setup compara cada archivo que instala con un valor SHA-256 fijo, lo escribe directamente en `Program Files` y nunca ejecuta nada desde una carpeta temporal. Si tiene que descargar .NET Framework, verifica antes la firma de Microsoft.
 - De los paquetes salientes, el motor solo captura los indicados arriba. El tráfico entrante se lee de una copia, solo para medir la distancia (TTL) y el estado de las conexiones. La única excepción es la protección contra cortes falsos: se comprueban los paquetes RST que llegan de los puertos 443 y 80, los falsificados se retienen hasta 1,5 segundos o se descartan, y los demás se entregan sin cambios. Los paquetes entrantes con datos nunca se retienen ni se modifican. El filtro usa `!impostor` para que el motor nunca vuelva a capturar sus propios paquetes.
+- El historial de conexión se queda en tu PC y nunca se envía a ninguna parte. El tráfico por programa solo se lee con su pestaña abierta y no se guarda.
 - El informe de conexión no contiene la IP local, el nombre del equipo ni el nombre de usuario. Los registros y los nombres de red guardados se quedan en tu PC.
 
 ## Licencia
